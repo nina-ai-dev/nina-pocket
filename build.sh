@@ -239,6 +239,8 @@ rm -f "$out/assets/nina-ui"/_test-* "$out/assets/nina-ui/parallax-test.html"
 for p in nina-google-plugin nina-ha-plugin; do
   [ -f "$REPO_ROOT/$p/plugin.yaml" ] || continue
   mkdir -p "$out/assets/plugins/$p" && cp "$REPO_ROOT/$p/plugin.yaml" "$out/assets/plugins/$p/"
+  # its adapter: a module without one has every tool hidden from her tasks (the Fire 7, 2026-12-12: Google's 16)
+  [ ! -f "$REPO_ROOT/$p/ontology.yaml" ] || cp "$REPO_ROOT/$p/ontology.yaml" "$out/assets/plugins/$p/"
   [ -d "$REPO_ROOT/$p/web" ] && cp -r "$REPO_ROOT/$p/web" "$out/assets/plugins/$p/"
   wasm=$(sed -n '/^module:/,/^[^ #]/s/^  wasm: *\([A-Za-z0-9._-]*\.wasm\).*/\1/p' "$REPO_ROOT/$p/plugin.yaml" | head -1 || true)
   cmd=$(cd "$REPO_ROOT/$p" && ls -d cmd/*-module 2>/dev/null | head -1 || true)
