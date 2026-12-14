@@ -250,8 +250,10 @@ rm -f "$out/assets/nina-ui"/_test-* "$out/assets/nina-ui/parallax-test.html"
 # her plugins (nina-live docs/design/plugin-cards.md, plugin-unification.md): each plugin's plugin.yaml, web/ and its
 # WASM module, in plugins/<repo>/ (the phone's nina.yaml lists those it uses); a plugin not checked out beside is left
 # out. The module (plugin.yaml's module: wasm:, built from its cmd/*-module) goes to bin/, as her marketplace installs
-# it: built here from the checkout with this Go (wasip1; reproducible: -trimpath, no build id), so F-Droid builds it
-# from source too. Without it the plugin's module is not started (Pixel, 2026-12-08: "no nina-google.wasm in its bin/").
+# it: built here from the checkout with this Go (wasip1; reproducible: -trimpath, no build id, no VCS stamp), so F-Droid
+# builds it from source too. -buildvcs=false: Go stamps the module's version from its tags, and a clone with tags (F-Droid's
+# srclibs: v0.18.6-0.2026…) and one without (CI's: v0.0.0-2026…) gave two modules (v0.1.107: the open APK's only difference).
+# Without it the plugin's module is not started (Pixel, 2026-12-08: "no nina-google.wasm in its bin/").
 for p in nina-google-plugin nina-ha-plugin; do
   [ -f "$REPO_ROOT/$p/plugin.yaml" ] || continue
   mkdir -p "$out/assets/plugins/$p" && cp "$REPO_ROOT/$p/plugin.yaml" "$out/assets/plugins/$p/"
@@ -263,7 +265,7 @@ for p in nina-google-plugin nina-ha-plugin; do
   [ -n "$wasm" ] || continue
   [ -n "$cmd" ] || { echo "$p: plugin.yaml names $wasm but has no cmd/*-module" >&2; exit 1; }
   mkdir -p "$out/assets/plugins/$p/bin"
-  (cd "$REPO_ROOT/$p" && GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 GOFLAGS=-mod=readonly go build -buildmode=c-shared -trimpath \
+  (cd "$REPO_ROOT/$p" && GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 GOFLAGS="-mod=readonly -buildvcs=false" go build -buildmode=c-shared -trimpath \
      -ldflags "-s -w -buildid=" -o "$out/assets/plugins/$p/bin/$wasm" "./$cmd")
   echo "   $p: bin/$wasm ($(stat -c %s "$out/assets/plugins/$p/bin/$wasm") bytes, $(git -C "$REPO_ROOT/$p" log --oneline -1 | cut -c1-7))"
 done
