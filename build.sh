@@ -233,7 +233,10 @@ fi
 cp "$NINA/mobile/home.map.json" "$out/assets/catalog/world/home.map.json"   # an empty house: no rooms, no devices (app.NoDevice)
 cp "$NINA/mobile/android.yaml" "$out/assets/nina/dialogue.yaml"
 cp "$NINA/mobile/nina.yaml" "$out/assets/nina/nina.yaml"
-cp "$NINA/prompts/nina.md" "$NINA/prompts/voice.md" "$NINA/prompts/premises.md" "$out/assets/nina/" # premises.md: her premise-free defaults (the charter's slots)
+cp "$NINA/prompts/voice.md" "$NINA/prompts/premises.md" "$out/assets/nina/" # premises.md: her premise-free defaults (the charter's slots)
+# her character: her persona plugin's (nina-live personas/nina, 2026-12-14), prompts/nina.md in a nina-live from before
+if [ -f "$NINA/personas/nina/persona.md" ]; then cp "$NINA/personas/nina/persona.md" "$out/assets/nina/nina.md"
+else cp "$NINA/prompts/nina.md" "$out/assets/nina/nina.md"; fi
 # Nina's own Google sign-in client (PROTOTYPE s-5621d2ba): a Desktop app client's JSON (an installed app's secret: not
 # truly secret, but never committed), read by her Google setup from ~/nina/ on the phone. NINA_SIGNIN_JSON: its file.
 # TODO(ci): a repository secret NINA_SIGNIN_DESKTOP_JSON (the file's content) written to $RUNNER_TEMP and passed here
