@@ -313,6 +313,7 @@ public class MainActivity extends Activity implements Speaker, Device {
         front = true;
         dark = false;
         self = this;
+        KeepService.inFront(this, true);
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
             return;
@@ -346,12 +347,33 @@ public class MainActivity extends Activity implements Speaker, Device {
         if (!play.onActivityResult(request, result, data)) super.onActivityResult(request, result, data);
     }
 
+    // Memory runs low (Android's word to the app in front and behind; the Fire 7, 2026-12-15: none of it was heard, and
+    // she was closed): what Go does not use goes back, and her pages close the video nobody sees or hears (the event
+    // "nina-low-memory", its detail "critical" when Android is about to close apps; each same-origin frame is told).
+    // UI_HIDDEN is only "out of sight", no shortage.
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level < TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_UI_HIDDEN) return;
+        lowMemory(level);
+    }
+
+    @Override public void onLowMemory() { super.onLowMemory(); lowMemory(TRIM_MEMORY_COMPLETE); }
+
+    void lowMemory(final int level) {
+        boolean critical = level == TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_MODERATE;
+        Log.w(TAG, "memory runs low: level " + level + (critical ? " (critical)" : ""));
+        if (web != null) web.evaluateJavascript("(function f(w){try{w.dispatchEvent(new w.CustomEvent('nina-low-memory',{detail:'"
+                + (critical ? "critical" : "low") + "'}))}catch(e){return}for(var i=0;i<w.frames.length;i++)f(w.frames[i])})(window)", null);
+        new Thread(new Runnable() { public void run() { live.fsttm.nina.Nina.lowMemory(level); }}, "low-memory").start();
+    }
+
     @Override protected void onPause() {
         super.onPause();
         // the screen went off with her in front: no other app came in front of her, she still hears as in front
         android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
         dark = front && pm != null && !pm.isInteractive();
         front = false;
+        if (!dark) KeepService.inFront(this, false); // another app's turn: she does not come back over it (KeepService)
         startMic(); // off when another app is in front, unless listening in the background is asked for (plain then)
     }
 
@@ -973,6 +995,7 @@ public class MainActivity extends Activity implements Speaker, Device {
         // running and opens her screen (each new one had started her again, the old WebViews kept)
         stopMic();
         giveWay(false);
+        if (isFinishing()) KeepService.closed(this); // the person closed her: she stays closed
         if (self == this) self = null;
         String u = radioUrl;
         stopRadio("the Activity ended");

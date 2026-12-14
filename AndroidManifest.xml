@@ -45,6 +45,8 @@
     <service android:name="live.fsttm.app.SetupService" android:exported="false" android:foregroundServiceType="dataSync"/>
     <!-- her messaging channels kept online while one is linked (OnlineService): remoteMessaging, dataSync before Android 14 -->
     <service android:name="live.fsttm.app.OnlineService" android:exported="false" android:foregroundServiceType="remoteMessaging|dataSync"/>
+    <!-- a small, older tablet (the Fire 7): less soon closed for memory, and back when she was (KeepService) -->
+    <service android:name="live.fsttm.app.KeepService" android:exported="false" android:foregroundServiceType="dataSync"/>
     <!-- her app started again from the front (her setup's Restart): a process of its own, no screen of its own -->
     <activity android:name="live.fsttm.app.Restarter" android:process=":restart" android:exported="false"
               android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true"/>
