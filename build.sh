@@ -14,9 +14,11 @@
 #   is proven; it has no Google Play services sign-in (src-noplay/).
 #
 # The checkouts beside this one (REPO_ROOT, default ..): fsttm-live (the bridge, pkg/mobile),
-# nina-live (Nina: prompts/, catalog/, and her package in the app: mobile/, its own module), nina-google-plugin and
-# nina-ha-plugin (their manifests, cards and WASM modules), nina-kiosk (her face: ha-ui/www/nina); nina/ here is only the bind module (bind.go: what is bound),
-# perotheia-packages/metis-lang (libmetis_rt; metisc when the catalog's image is not built).
+# nina-live (Nina: prompts/, catalog/, and her package in the app: mobile/, its own module), nina-narratives (her
+# rules: nina-live's catalog/domains is a link to its devices/, her ontology beside them), nina-household-plugin (the
+# home's map and world, linked from the narratives' devices/shared: without it the image does not build), nina-google-plugin and
+# nina-ha-plugin (their manifests, cards and WASM modules; their domains are linked from devices/ too), nina-kiosk (her face: ha-ui/www/nina); nina/ here is only the bind module (bind.go: what is bound),
+# perotheia-packages/metis-lang (libmetis_rt; metisc for the catalog's image when it is not built, and her planner's).
 # Env: ANDROID_HOME (~/Android/Sdk), ANDROID_NDK_HOME (its newest ndk), JAVA_HOME (Gradle's JDK 17+; default Android
 # Studio's /opt/android-studio/jbr when there), KEYSTORE / KEYSTORE_PASS / KEY_ALIAS (Gradle: else
 # ~/.config/nina/nina-pocket-release.{jks,pass} when there, else the SDK's debug key; --legacy: else the debug key),
@@ -194,8 +196,8 @@ echo "== her files (assets)"
 # from an older catalog is not it: 2026-11-28, the tablet shipped one without the temperament package); the
 # images it superseded go (Nina refuses to start with two)
 gold="v-$(cat "$NINA/catalog/domains/image.golden")"
+METISC="${METISC:-$METIS_LANG_DIR/src/metisc}"
 if [ ! -d "$NINA/catalog/domains/build/home.image.$gold" ]; then
-  METISC="${METISC:-$METIS_LANG_DIR/src/metisc}"
   make -s -C "$METIS_LANG_DIR/src" metisc   # incremental: a stale compiler refuses newer catalogs
   built=$(cd "$NINA/catalog/domains" && "$METISC" build . | grep -o '^image home v-[0-9a-f]*' | grep -o 'v-[0-9a-f]*' | head -1)
   [ "$built" = "$gold" ] || { echo "image $built is not image.golden's ($gold)" >&2; exit 1; }
@@ -210,7 +212,21 @@ find "$out/assets/catalog" -name image.lock -delete
 # beside the narratives' devices on a desktop, put inside the catalog's domains here (core.ontologyOf looks there first)
 ont="$(cd -P "$NINA/catalog/domains" && cd .. && pwd)/ontology"
 if [ -f "$ont/ontology.llp" ]; then
+  # her planner's sandbox (nina-live core/plan.go: one image in her plan unit's build/), built as nina-live's build.sh
+  # does: the plan unit at the ontology's root, or one group down (ontology/behavior/plan since nina-narratives
+  # 2c97de3). Without it the app had no plan tool ("plan: no planner here", the emulator, 2026-12-14)
+  plan="$ont/plan"
+  if [ ! -f "$plan/domain.yaml" ]; then p=$(ls "$ont"/*/plan/domain.yaml 2>/dev/null | head -1 || true); plan=${p:+$(dirname "$p")}; fi
+  if [ -n "$plan" ] && [ -f "$plan/domain.yaml" ]; then
+    make -s -C "$METIS_LANG_DIR/src" metisc
+    rm -rf "$plan/build"
+    (cd "$plan" && "$METISC" --link . -o build --serve sandbox.llp) | grep -E '^(image|result)'
+    ls "$plan"/build/plan.image.v-* > /dev/null 2>&1 || { echo "her planner's image was not built in $plan/build" >&2; exit 1; }
+  else
+    echo "   (no plan unit in $ont: no planner in this APK)"
+  fi
   mkdir -p "$out/assets/catalog/domains/ontology" && cp -rL "$ont/." "$out/assets/catalog/domains/ontology/"
+  find "$out/assets/catalog/domains/ontology" -name image.lock -delete   # as the catalog's (above)
 else
   echo "no ontology beside $NINA/catalog/domains (her start refuses a catalog with intent cards without it)" >&2; exit 1
 fi

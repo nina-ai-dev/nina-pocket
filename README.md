@@ -52,7 +52,7 @@ The arm64 flavor signs in to Google through Google Play services when the phone 
 play-services-auth's AuthorizationClient: Android's own account sheet and Nina's Android OAuth client, matched by
 the package and the release key's certificate); without them (the Fire, arm32) her setup signs in in the browser.
 
-The repos beside this one: `fsttm-live`, `nina-live`, `nina-kiosk`, `perotheia-packages/metis-lang` (REPO_ROOT).
+The repos beside this one (REPO_ROOT): `fsttm-live`, `nina-live`, `nina-narratives` (her rules and ontology), `nina-household-plugin` (the home's map and world her rules include), `nina-google-plugin`, `nina-ha-plugin`, `nina-kiosk`, `perotheia-packages/metis-lang`.
 CI (`.github/workflows/build.yml`) builds both variants from them; refs are inputs of a manual run.
 Signing: `scripts/make-signing-key.sh` (once, by the owner) makes the release key in `~/.config/nina/` and
 sets the CI secrets `KEYSTORE_B64`, `KEYSTORE_PASS`, `KEY_ALIAS`; Gradle signs with `KEYSTORE`/`KEYSTORE_PASS`/
