@@ -1,11 +1,11 @@
 # what a release (a tag v*) is built from: exactly the commits that were tested, one "folder commit" a line
 # (F-Droid's recipe pins its srclibs to the same commits: fdroiddata metadata/live.nina.pocket.yml)
-fsttm-live 02ad89b5ac12dfc488493cd59255e1fe02e9c2a0
-nina-live 181baa2af5f026af73058389e26770347f9f2633
-nina-kiosk 95c7bb92a8fc69751c7d28fd54dfb7fcd225d71e
-perotheia-packages/metis-lang 12c19ce4117647233efa5e8d3dc7538df26f967a
-nina-narratives 7bedee8ba87c17bfd7b271f61d5678a0a692e75c
-nina-household-plugin 6440136e5c7c4aa8fa8356219d305f1032091213
-nina-ha-plugin b36e638b23971be3709c9ae72ef21122167ec2fd
-nina-google-plugin 20e88e73e7d90dfcf9084cbd739476b56900bc94
-nina-communication-plugin 3809a975a44e8ef9c089977fd4f23e09258cfb10
+fsttm-live 3435a8389054ab4ce7e0a1e78a34628b37f19ea2
+nina-live 4d97256bbaab8bd12a391838f0b4911252e97894
+nina-kiosk 604cae9522fafeded4d5f8d7a744035faf17dc8c
+perotheia-packages/metis-lang 9472496ddf9791c3badad3a0d92cc82547af2745
+nina-narratives f23d0db4a44cab2f85a0b3de2a09679e8eba237f
+nina-household-plugin b4d8da9e6253802bf77067e855333dda64d24b6e
+nina-ha-plugin 149fe7786c8de864bc9552087b97e5886bc678d5
+nina-google-plugin 52552b119c79a5ffc0832ef062f7e92585bc64b8
+nina-communication-plugin c7508179fcf221897bfaafc03e808c5e82bd49a7
