@@ -174,7 +174,11 @@ if [ "$variant" = arm64 ] && [ "${EMULATOR:-}" != 1 ]; then
   # ORT_SO: a reduced runtime in its place (scripts/onnxruntime.sh: only the operators her voice models use, 14 MB
   # instead of 36), the same version
   if [ -n "${ORT_SO:-}" ]; then install -m 644 "$ORT_SO" "$out/apk/lib/$ABI/libonnxruntime.so"; echo "   (onnxruntime: $ORT_SO)"; fi
-  mkdir -p "$out/assets/models/oww" && cp "$REPO_ROOT/fsttm-live/models/oww/"*.onnx "$out/assets/models/oww/"
+  # her wake word: openWakeWord's shared models (fsttm-live's models/oww) and her own nina.onnx, nina-live's wake/ since
+  # fsttm-live-generic (2026-12-15; a nina-live from before it: fsttm-live's copy, until fsttm-live drops it)
+  mkdir -p "$out/assets/models/oww" && cp "$REPO_ROOT/fsttm-live/models/oww/melspectrogram.onnx" "$REPO_ROOT/fsttm-live/models/oww/embedding_model.onnx" "$out/assets/models/oww/"
+  word="$REPO_ROOT/nina-live/wake/nina.onnx"; [ -f "$word" ] || word="$REPO_ROOT/fsttm-live/models/oww/nina.onnx"
+  cp "$word" "$out/assets/models/oww/nina.onnx"
   mkdir -p "$out/assets/licenses" && cp "$here/third_party/onnxruntime-LICENSE.txt" "$out/assets/licenses/"   # MIT: its notice ships with it
   # the noise filter (prefs.noise_filter; the user, 2026-11-30): Silero VAD v4 in the same runtime (fsttm-live
   # internal/vad), sherpa-onnx's release, sha256 pinned; MIT, its notice beside the runtime's
