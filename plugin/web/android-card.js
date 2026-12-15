@@ -30,7 +30,12 @@ class NinaAndroidCard extends Base {
         <div class="nplaces"></div>
         <div class="row"><button class="nscan">Scan the pairing code</button><button class="ghost npaste">Paste its text</button></div>
         <div class="note nmsg"></div>
-        <div class="ntextrow" hidden><div class="row"><input class="ntext" placeholder="nina-pair:1:…"><button class="nok">Pair</button></div></div></div>`;
+        <div class="ntextrow" hidden><div class="row"><input class="ntext" placeholder="nina-pair:1:…"><button class="nok">Pair</button></div></div></div>
+      <div class="sight" hidden>
+        <div class="row"><label>Who is in front</label><input type="checkbox" class="sgt" aria-label="who is in front, by the camera"></div>
+        <div class="note">By this tablet's front camera, and by the tablet being moved: she knows someone came, as with a radar, and listens. No picture is kept or sent; only how much moved. It sees nothing in the dark.</div>
+        <div class="row"><label>Its numbers on the screen</label><input type="checkbox" class="sgs" aria-label="its numbers on the screen"></div>
+        <div class="note sgnote"></div></div>`;
     const q = (s) => this.root.querySelector(s);
     q(".up").addEventListener("click", async () => {
       const act = this.installed ? ["plugin_uninstall", "nina-android"] : ["plugin_install", "nina-android"];
@@ -74,6 +79,21 @@ class NinaAndroidCard extends Base {
       q(".nok").addEventListener("click", () => { if (q(".ntext").value.trim()) pairText(q(".ntext").value); });
       window.addEventListener("nina-near", (e) => { drawNear(e.detail || "paired"); setTimeout(drawNear, 1500); });
       drawNear();
+    }
+    // who is in front (Nina Pocket's Sight: the front camera and the accelerometer; every build)
+    if (app?.sight) {
+      const sight = () => { try { return JSON.parse(app.sight()); } catch (e) { return {}; } };
+      const drawSight = () => {
+        const s = sight();
+        q(".sight").hidden = !s.camera && !s.accelerometer;
+        q(".sgt").checked = !!s.on; q(".sgs").checked = !!s.show;
+        q(".sgnote").textContent = !s.on ? "" : s.phase === "off" ? "Starting…"
+          : `Now: ${s.in_reach ? "someone in reach" : s.near ? "someone near" : s.present ? "someone in the room" : s.dark ? "too dark to see" : "nobody"} (${s.phase}).`
+            + (s.accelerometer ? "" : " This device has no accelerometer.");
+      };
+      q(".sgt").addEventListener("change", () => { app.set("sight", q(".sgt").checked); setTimeout(drawSight, 800); setTimeout(drawSight, 4000); });
+      q(".sgs").addEventListener("change", () => { app.set("sight_show", q(".sgs").checked); setTimeout(drawSight, 300); });
+      drawSight();
     }
     fetch(`${panelOf()}/api/state`).then((r) => r.json()).then((s) => this.take(s.facts?.settings?.market)).catch(() => {});
   }

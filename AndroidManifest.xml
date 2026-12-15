@@ -6,6 +6,11 @@
      Not debuggable: a developer's own build adds that (DEBUGGABLE=1), for run-as. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+  <!-- who is in front of her screen, by its front camera (Sight; off unless switched on: no picture is kept or sent) -->
+  <uses-permission android:name="android.permission.CAMERA"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA"/>
+  <uses-feature android:name="android.hardware.camera.front" android:required="false"/>
+  <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="false"/>
   <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
   <uses-permission android:name="android.permission.INTERNET"/>
   <uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>
@@ -47,6 +52,8 @@
     <service android:name="live.fsttm.app.OnlineService" android:exported="false" android:foregroundServiceType="remoteMessaging|dataSync"/>
     <!-- a small, older tablet (the Fire 7): less soon closed for memory, and back when she was (KeepService) -->
     <service android:name="live.fsttm.app.KeepService" android:exported="false" android:foregroundServiceType="dataSync"/>
+    <!-- who is in front of her screen, by the camera and the tablet moved (Sight) -->
+    <service android:name="live.fsttm.app.Sight" android:exported="false" android:foregroundServiceType="camera"/>
     <!-- her app started again from the front (her setup's Restart): a process of its own, no screen of its own -->
     <activity android:name="live.fsttm.app.Restarter" android:process=":restart" android:exported="false"
               android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true"/>

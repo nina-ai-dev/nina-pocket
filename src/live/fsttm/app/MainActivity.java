@@ -74,13 +74,29 @@ public class MainActivity extends Activity implements Speaker, Device {
         @JavascriptInterface public String nearPair(String text) { return Near.pair(MainActivity.this, text); }
         @JavascriptInterface public void nearScan() { runOnUiThread(new Runnable() { public void run() { Near.scan(MainActivity.this); }}); }
         @JavascriptInterface public void nearUnpair(String place) { Near.unpair(MainActivity.this, place); }
+        @JavascriptInterface public String sight() { return Sight.status(MainActivity.this); } // who is in front (Sight)
         @JavascriptInterface public boolean get(String name) {
+            if ("sight".equals(name)) return Sight.on(MainActivity.this);
+            if ("sight_show".equals(name)) return Sight.shown(MainActivity.this);
             if ("radio".equals(name)) return radio != null; // playing or buffering: her card shows a stop button
             if ("background".equals(name)) return Near.background(MainActivity.this);
             return "mic".equals(name) ? micOn : "voice".equals(name) && voiceOn;
         }
         @JavascriptInterface public void set(final String name, final boolean on) {
             runOnUiThread(new Runnable() { public void run() {
+                if ("sight".equals(name)) { // who is in front, by the camera (Sight): asked for the camera first
+                    if (on && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                        requestPermissions(new String[]{Manifest.permission.CAMERA}, 4);
+                        return;
+                    }
+                    Sight.set(MainActivity.this, on);
+                    return;
+                }
+                if ("sight_show".equals(name)) { // its numbers on her screen, for tuning
+                    Sight.prefs(MainActivity.this).edit().putBoolean("show", on).commit();
+                    readout();
+                    return;
+                }
                 if ("mic".equals(name)) {
                     micOn = on;
                     startMic();
@@ -152,7 +168,19 @@ public class MainActivity extends Activity implements Speaker, Device {
                 return true;
             }
         });
-        setContentView(web);
+        // her page, and over it Sight's numbers when they are asked for (her Android card: for tuning on the device)
+        android.widget.FrameLayout box = new android.widget.FrameLayout(this);
+        box.addView(web);
+        sightText = new android.widget.TextView(this);
+        sightText.setTextSize(12);
+        sightText.setTextColor(0xffe9ddd3);
+        sightText.setBackgroundColor(0xaa000000);
+        sightText.setPadding(12, 8, 12, 8);
+        sightText.setVisibility(android.view.View.GONE);
+        box.addView(sightText, new android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP | android.view.Gravity.START));
+        setContentView(box);
+        if (Sight.on(this) && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) Sight.set(this, true);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED // her tablet: over a swipe lock screen
                 | WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD);
         // the screen is the device's: it goes off as the device's settings say, and stays off when she wakes (the
@@ -314,6 +342,7 @@ public class MainActivity extends Activity implements Speaker, Device {
         dark = false;
         self = this;
         KeepService.inFront(this, true);
+        readout();
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
             return;
@@ -324,6 +353,30 @@ public class MainActivity extends Activity implements Speaker, Device {
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
         if (code == 1 && r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) startMic();
         if (code == 3) { Near.start(this); nearDone(""); } // Near.granted's question answered: her card shows how it stands
+        if (code == 4 && r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) Sight.set(this, true); // the camera allowed: Sight on
+    }
+
+    // Sight's numbers over her page (sight_show), twice a second while shown and she is in front
+    android.widget.TextView sightText;
+    final Runnable sightTick = new Runnable() { public void run() { readout(); }};
+    void readout() {
+        if (sightText == null) return;
+        sightText.removeCallbacks(sightTick);
+        if (!Sight.shown(this)) { sightText.setVisibility(android.view.View.GONE); return; }
+        String line;
+        try {
+            JSONObject s = new JSONObject(Sight.status(this));
+            if (!s.optBoolean("on")) line = "sight: off (her Android card)";
+            else line = String.format(java.util.Locale.ROOT, "sight: %s%s  moving %.0f%%  light %d  same-way %.0f%%  %s  %d fps\n"
+                    + "%s  trend %s  tablet shake %.2f m/s²  told %s at %s",
+                    s.optString("phase"), s.optBoolean("locked") ? " (locked)" : "", s.optDouble("moving") * 100, s.optInt("light"),
+                    s.optDouble("uniform") * 100, s.optBoolean("dark") ? "DARK" : "", s.optInt("fps"),
+                    s.optBoolean("in_reach") ? "IN REACH" : s.optBoolean("near") ? "NEAR" : s.optBoolean("present") ? "PRESENT" : "nobody",
+                    s.optString("trend", "-"), s.optDouble("shake"), s.optString("told", "-"), s.optString("told_at", "-"));
+        } catch (Exception e) { line = "sight: " + e; }
+        sightText.setText(line);
+        sightText.setVisibility(android.view.View.VISIBLE);
+        sightText.postDelayed(sightTick, 500);
     }
 
     /** The outcome of a pairing by the camera, or of the Bluetooth question: her card's event "nina-near" (why: "" done). */

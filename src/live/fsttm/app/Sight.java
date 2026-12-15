@@ -1,0 +1,276 @@
+package live.fsttm.app;
+
+import android.app.Notification;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.SurfaceTexture;
+import android.hardware.Camera;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
+import android.os.Build;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.IBinder;
+import android.os.SystemClock;
+import android.util.Log;
+
+import org.json.JSONObject;
+
+// Sight: who is in front of her screen, by its camera and by the tablet being moved, for a device with no radar (the
+// user, 2026-12-16: the Fire 7). It tells her panel what the radar tells it (fsttm-live cmd/radar -nina: the action
+// "presence", {present, near, in_reach, distance, trend}; nina-live core Presence), so she greets and engages as she
+// does with the radar; nothing of hers is in here. It does not turn the screen on (MainActivity: the screen is the
+// device's).
+//
+// The camera (the front one, its smallest preview): its exposure and white balance settle, then are locked; the room is
+// learned (Motion) and what is not the room is someone. A light switched, or the tablet moved, changes most of the
+// picture one way: the exposure settles again and the room is learned again; the tablet moved is someone too (it was
+// picked up or touched). Dark (no light to see by: the Fire has no infrared) says nothing, never "nobody".
+// Frames stay in memory, a frame at a time, and are never kept, sent or logged: only the numbers are.
+//
+// Off unless switched on (her Android card; prefs "sight"). A foreground service, its notification saying so.
+public class Sight extends Service implements Camera.PreviewCallback, SensorEventListener {
+    static final String TAG = "fsttm", PREFS = "sight";
+    static final int ID = 11;
+    // the tracker's tuning (the radar's rules: present after CONFIRM, absent after RELEASE without; tuned on the tablet)
+    static final float ON = 0.10f, OFF = 0.05f, NEAR = 0.25f, REACH = 0.45f, UNIFORM = 0.8f, DARK = 15f, MOVED = 1.5f;
+    static final long CONFIRM = 500, RELEASE = 5000, MOVED_HOLD = 10000, SETTLE = 1000, TREND_MS = 2000;
+    static final int LEARN = 30, STUCK = 6000; // frames: about 3 s to learn; about 10 minutes still before a change is the room
+
+    static volatile Sight self;
+    static volatile String panel; // her panel (MainActivity.dndPanel), once she runs
+
+    HandlerThread th; Handler h; Camera cam; SurfaceTexture tex; Motion m; SensorManager sm;
+    final float[] grav = new float[3];
+    volatile float lin; long movedAt = -1, frameAt;
+    // the camera's state: settle (exposure free, waiting for the light to be still), run (locked, the room known)
+    String phase = "off"; float settleLuma = -1; long settleSince; boolean locked;
+    // the tracker
+    boolean present, near, reach, dark; String trend = "";
+    long aboveSince = -1, belowSince = -1;
+    float ema; final float[] hist = new float[64]; final long[] histAt = new long[64]; int hn;
+    String told = "", toldAt = ""; int fps, fpsN; long fpsAt;
+
+    static SharedPreferences prefs(Context c) { return c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
+    static boolean on(Context c) { return prefs(c).getBoolean("on", false); }
+    static boolean shown(Context c) { return prefs(c).getBoolean("show", false); }
+
+    /** Switched on or off (her card): kept, and the service started or stopped. */
+    static void set(Context c, boolean on) {
+        prefs(c).edit().putBoolean("on", on).commit();
+        Context app = c.getApplicationContext();
+        Intent i = new Intent(app, Sight.class);
+        if (!on) { app.stopService(i); return; }
+        if (Build.VERSION.SDK_INT >= 26) app.startForegroundService(i); else app.startService(i);
+    }
+
+    /** For her card and the screen's readout: what it sees now (numbers only). */
+    static String status(Context c) {
+        Sight s = self;
+        try {
+            JSONObject o = new JSONObject().put("on", on(c)).put("show", shown(c)).put("camera", c.getPackageManager().hasSystemFeature("android.hardware.camera.front"))
+                    .put("accelerometer", ((SensorManager) c.getSystemService(SENSOR_SERVICE)).getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null);
+            if (s == null) return o.put("phase", "off").toString();
+            Motion m = s.m;
+            return o.put("phase", s.phase).put("locked", s.locked).put("fps", s.fps)
+                    .put("moving", m == null ? 0 : Math.round(m.share * 1000) / 1000.0).put("light", m == null ? 0 : Math.round(m.luma))
+                    .put("uniform", m == null ? 0 : Math.round(m.uniform * 100) / 100.0).put("shake", Math.round(s.lin * 100) / 100.0)
+                    .put("present", s.present).put("near", s.near).put("in_reach", s.reach).put("trend", s.trend).put("dark", s.dark)
+                    .put("told", s.told).put("told_at", s.toldAt).toString();
+        } catch (Exception e) { return "{}"; }
+    }
+
+    @Override public IBinder onBind(Intent i) { return null; }
+
+    @Override public void onCreate() {
+        super.onCreate();
+        self = this;
+        th = new HandlerThread("sight"); th.start(); h = new Handler(th.getLooper());
+        sm = (SensorManager) getSystemService(SENSOR_SERVICE);
+        Sensor a = sm == null ? null : sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        if (a != null) sm.registerListener(this, a, SensorManager.SENSOR_DELAY_GAME, h);
+        h.post(new Runnable() { public void run() { open(); }});
+    }
+
+    @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        startForeground(ID, notification());
+        if (!on(this)) { stopSelf(); return START_NOT_STICKY; }
+        return START_STICKY;
+    }
+
+    @Override public void onDestroy() {
+        self = null;
+        if (sm != null) sm.unregisterListener(this);
+        h.post(new Runnable() { public void run() { close(); }});
+        th.quitSafely();
+        if (present) { present = near = reach = false; trend = ""; tell(); } // nobody seen any more: said once
+        super.onDestroy();
+    }
+
+    Notification notification() {
+        Notification.Builder b;
+        if (Build.VERSION.SDK_INT >= 26) {
+            ((android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE)).createNotificationChannel(
+                    new android.app.NotificationChannel(PREFS, "Who is in front", android.app.NotificationManager.IMPORTANCE_MIN));
+            b = new Notification.Builder(this, PREFS);
+        } else {
+            b = new Notification.Builder(this).setPriority(Notification.PRIORITY_MIN);
+        }
+        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
+        return b.setContentTitle("Nina sees who is in front").setContentText("by the camera, on this tablet only: no picture is kept or sent")
+                .setSmallIcon(android.R.drawable.ic_menu_camera).setContentIntent(open).setOngoing(true).build();
+    }
+
+    void open() {
+        try {
+            int front = -1;
+            Camera.CameraInfo ci = new Camera.CameraInfo();
+            for (int i = 0; i < Camera.getNumberOfCameras(); i++) { Camera.getCameraInfo(i, ci); if (ci.facing == Camera.CameraInfo.CAMERA_FACING_FRONT) { front = i; break; } }
+            if (front < 0) { phase = "no front camera"; return; }
+            cam = Camera.open(front);
+            Camera.Parameters p = cam.getParameters();
+            Camera.Size best = null;
+            for (Camera.Size s : p.getSupportedPreviewSizes()) if (s.width >= 160 && s.height >= 120 && (best == null || s.width * s.height < best.width * best.height)) best = s;
+            p.setPreviewSize(best.width, best.height);
+            p.setPreviewFormat(android.graphics.ImageFormat.NV21);
+            int[] lo = null;
+            for (int[] r : p.getSupportedPreviewFpsRange()) if (lo == null || r[0] < lo[0]) lo = r;
+            if (lo != null) p.setPreviewFpsRange(lo[0], Math.min(lo[1], 15000));
+            cam.setParameters(p);
+            tex = new SurfaceTexture(10);
+            cam.setPreviewTexture(tex);
+            m = new Motion(best.width, best.height, LEARN, STUCK);
+            cam.addCallbackBuffer(new byte[best.width * best.height * 3 / 2]);
+            cam.setPreviewCallbackWithBuffer(this);
+            settle();
+            cam.startPreview();
+            Log.i(TAG, "sight: the front camera at " + best.width + "x" + best.height);
+        } catch (Exception e) {
+            phase = "the camera: " + e.getMessage();
+            Log.w(TAG, "sight: " + e);
+            close();
+        }
+    }
+
+    void close() {
+        if (cam != null) { try { cam.setPreviewCallbackWithBuffer(null); cam.stopPreview(); cam.release(); } catch (Exception e) { /* gone */ } cam = null; }
+        if (tex != null) { tex.release(); tex = null; }
+    }
+
+    void lock(boolean on) {
+        try {
+            Camera.Parameters p = cam.getParameters();
+            if (p.isAutoExposureLockSupported()) p.setAutoExposureLock(on);
+            if (p.isAutoWhiteBalanceLockSupported()) p.setAutoWhiteBalanceLock(on);
+            cam.setParameters(p);
+            locked = on;
+        } catch (RuntimeException e) { Log.w(TAG, "sight: lock " + e); }
+    }
+
+    /** The exposure free again, until the light is still: then locked, and the room learned anew. */
+    void settle() { if (cam != null) lock(false); phase = "settle"; settleLuma = -1; settleSince = SystemClock.elapsedRealtime(); }
+
+    @Override public void onPreviewFrame(byte[] d, Camera c) {
+        long now = SystemClock.elapsedRealtime();
+        frameAt = now; fpsN++;
+        if (now - fpsAt >= 1000) { fps = fpsN; fpsN = 0; fpsAt = now; }
+        try {
+            if (phase.equals("settle")) {
+                float l = 0; int k = 0;
+                for (int i = 0; i < m.w * m.h; i += 37) { l += d[i] & 0xff; k++; }
+                l /= k;
+                if (settleLuma < 0 || Math.abs(l - settleLuma) > 3) { settleLuma = l; settleSince = now; }
+                else if (now - settleSince >= SETTLE) { lock(true); m.relearn(); phase = "learn"; }
+            } else {
+                m.hold = present;
+                float share = m.frame(d);
+                if (phase.equals("learn") && !m.learning()) phase = "run";
+                if (phase.equals("run")) {
+                    if (m.uniform > UNIFORM) { Log.i(TAG, "sight: most of the picture changed one way: the light settles, the room is learned again"); settle(); }
+                    else track(share, now);
+                }
+            }
+        } finally {
+            if (cam != null) c.addCallbackBuffer(d);
+        }
+    }
+
+    @Override public void onSensorChanged(SensorEvent e) {
+        float x = 0;
+        for (int i = 0; i < 3; i++) { grav[i] = 0.8f * grav[i] + 0.2f * e.values[i]; float l = e.values[i] - grav[i]; x += l * l; }
+        lin = (float) Math.sqrt(x);
+        if (lin > MOVED) {
+            long now = SystemClock.elapsedRealtime();
+            boolean fresh = movedAt < 0 || now - movedAt > MOVED_HOLD;
+            movedAt = now;
+            if (fresh) {
+                Log.i(TAG, String.format("sight: the tablet moved (%.1f m/s2): someone is at it", lin));
+                h.post(new Runnable() { public void run() { if (cam != null && !phase.equals("settle")) settle(); track(0, SystemClock.elapsedRealtime()); }});
+            }
+        }
+    }
+
+    @Override public void onAccuracyChanged(Sensor s, int a) { }
+
+    /** The radar's rules over the share of the picture that is not the room (and the tablet moved). */
+    void track(float share, long now) {
+        boolean moved = movedAt >= 0 && now - movedAt < MOVED_HOLD;
+        dark = m != null && m.luma < DARK && !moved;
+        if (dark) return; // nothing seen, nothing said: not "nobody"
+        if (share >= ON) { if (aboveSince < 0) aboveSince = now; belowSince = -1; }
+        else if (share < OFF) { if (belowSince < 0) belowSince = now; aboveSince = -1; }
+        boolean was = present;
+        if (moved || (aboveSince >= 0 && now - aboveSince >= CONFIRM)) present = true;
+        else if (present && belowSince >= 0 && now - belowSince >= RELEASE) present = false;
+        ema += 0.3f * (share - ema);
+        hist[hn % 64] = ema; histAt[hn % 64] = now; hn++;
+        String tr = "";
+        if (present) {
+            tr = "still";
+            for (int i = Math.max(0, hn - 64); i < hn; i++) if (now - histAt[i % 64] <= TREND_MS) {
+                float dlt = ema - hist[i % 64];
+                tr = dlt > 0.08f ? "approaching" : dlt < -0.08f ? "departing" : "still";
+                break;
+            }
+        }
+        near = present && (moved || ema >= NEAR);
+        reach = present && (moved || ema >= REACH);
+        trend = tr;
+        if (present != was || !told.startsWith(key())) tell();
+    }
+
+    String key() { return present + "," + near + "," + reach; }
+
+    /** Her panel told, as the radar tells it: on each change of present, near, in reach. */
+    void tell() {
+        final String k = key(), p = panel != null ? panel : MainActivity.dndPanel;
+        told = k + "," + trend;
+        toldAt = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(new java.util.Date());
+        if (p == null) return;
+        final String body;
+        try {
+            double dist = reach ? 0.6 : near ? 1.2 : present ? 2.5 : 0; // a camera has no metres: a coarse guess by the share
+            body = new JSONObject().put("action", "presence").put("arg", new JSONObject().put("present", present).put("near", near)
+                    .put("in_reach", reach).put("distance", dist).put("trend", trend).toString()).toString();
+        } catch (Exception e) { return; }
+        new Thread(new Runnable() { public void run() {
+            try {
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(p + "/api/do").openConnection();
+                c.setRequestMethod("POST");
+                c.setRequestProperty("Content-Type", "application/json");
+                c.setConnectTimeout(3000); c.setReadTimeout(5000);
+                c.setDoOutput(true);
+                c.getOutputStream().write(body.getBytes("UTF-8"));
+                int code = c.getResponseCode();
+                Log.i(TAG, "sight: " + k + " told (" + code + ")");
+                c.disconnect();
+            } catch (Exception e) { Log.w(TAG, "sight: her panel: " + e); }
+        }}, "sight-tell").start();
+    }
+}
