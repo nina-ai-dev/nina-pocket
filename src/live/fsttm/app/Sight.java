@@ -60,7 +60,7 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
     static boolean on(Context c) { return prefs(c).getBoolean("on", false); }
     static boolean shown(Context c) { return prefs(c).getBoolean("show", false); }
 
-    /** available: this build has the service (Google Play's arm64 build has not: arm64Play/AndroidManifest.xml). */
+    /** available: this build has the service (every build has it today; a build may leave it out of its manifest). */
     static boolean available(Context c) {
         try { c.getPackageManager().getServiceInfo(new android.content.ComponentName(c, Sight.class), 0); return true; }
         catch (Exception none) { return false; }

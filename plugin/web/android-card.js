@@ -94,7 +94,7 @@ class NinaAndroidCard extends Base {
       const sight = () => { try { return JSON.parse(app.sight()); } catch (e) { return {}; } };
       const drawSight = () => {
         const s = sight();
-        q(".sight").hidden = s.available === false || (!s.camera && !s.accelerometer); // not in Google Play's arm64 build
+        q(".sight").hidden = s.available === false || (!s.camera && !s.accelerometer); // a build without Sight
         q(".sgt").checked = !!s.on; q(".sgs").checked = !!s.show;
         q(".sgnote").textContent = !s.on ? (s.why ? `Off: ${s.why}.` : "") : s.phase === "off" ? "Starting…"
           : `Now: ${s.in_reach ? "someone in reach" : s.near ? "someone near" : s.present ? "someone in the room" : s.dark ? "too dark to see" : "nobody"} (${s.phase}).`
