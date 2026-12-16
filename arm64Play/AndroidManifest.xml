@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Google Play's arm64 build (the user, 2026-12-16): no "who is in front" (Sight: the front camera in a foreground
+     service, for a tablet on a stand: the Fire, a 32-bit build). Its service, the camera foreground permission and
+     the camera permission are removed here (Google's code scanner needs none); the app sees the service absent
+     (Sight.available) and her card hides it. Every other build keeps it. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+  <uses-permission android:name="android.permission.CAMERA" tools:node="remove"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" tools:node="remove"/>
+  <application>
+    <service android:name="live.fsttm.app.Sight" tools:node="remove"/>
+  </application>
+</manifest>

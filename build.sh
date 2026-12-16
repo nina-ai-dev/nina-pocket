@@ -298,11 +298,11 @@ VERSION_CODE="${VERSION_CODE:-$(git -C "$here" rev-list --count HEAD 2>/dev/null
 sed 's|<manifest |<manifest package="live.nina.pocket" |' "$here/AndroidManifest.xml" > "$out/AndroidManifest.xml"
 "$BT/aapt2" link ${DEBUGGABLE:+--debug-mode} --manifest "$out/AndroidManifest.xml" -I "$JAR" -R "$out/res.zip" -A "$out/assets" --auto-add-overlay \
   --min-sdk-version $MIN --target-sdk-version $TARGET --version-code "$VERSION_CODE" \
-  --version-name "0.1.$VERSION_CODE-$variant" -o "$out/base.apk"
+  --version-name "0.1.$VERSION_CODE-$variant" --java "$out/gen" -o "$out/base.apk"   # gen: R (her status icon)
 
 echo "== java (javac, d8)"
 javac -nowarn -Xlint:-options -source 8 -target 8 -bootclasspath "$JAR" -cp "$out/classes.jar" -d "$out/classes" \
-  $(find "$here/src" "$here/src-noplay" "$here/src-nonear" -name '*.java')   # src-noplay: no Google Play services here; src-nonear: no Near (its service and manifest are Gradle's arm64 build's)
+  $(find "$here/src" "$here/src-noplay" "$here/src-nonear" "$out/gen" -name '*.java')   # src-noplay: no Google Play services here; src-nonear: no Near (its service and manifest are Gradle's arm64 build's)
 "$BT/d8" --min-api $MIN --lib "$JAR" --output "$out/apk" $(find "$out/classes" -name '*.class') "$out/classes.jar"
 
 echo "== apk (zip, zipalign, apksigner)"

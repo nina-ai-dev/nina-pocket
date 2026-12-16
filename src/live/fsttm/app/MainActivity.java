@@ -109,11 +109,10 @@ public class MainActivity extends Activity implements Speaker, Device {
         }
         @JavascriptInterface public void set(final String name, final boolean on) {
             runOnUiThread(new Runnable() { public void run() {
-                if ("sight".equals(name)) { // who is in front, by the camera (Sight): asked for the camera first
-                    if (on && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-                        requestPermissions(new String[]{Manifest.permission.CAMERA}, 4);
-                        return;
-                    }
+                if ("sight".equals(name)) { // who is in front, by the camera (Sight): asked for the camera first, and (Android
+                    // 13+) for her notifications: it does not switch on without both, so the camera never runs unseen
+                    String[] need = sightNeeds();
+                    if (on && need.length > 0) { requestPermissions(need, 4); return; }
                     Sight.set(MainActivity.this, on);
                     return;
                 }
@@ -125,7 +124,8 @@ public class MainActivity extends Activity implements Speaker, Device {
                 if ("mic".equals(name)) {
                     micOn = on;
                     startMic();
-                } else if ("background".equals(name) || "listen".equals(name)) { // running, and listening, behind other apps (Near: arm64 builds)
+                } else if ("background".equals(name) || "listen".equals(name)) { // running, and listening, behind other apps (Near: arm
+                    if (on) askNotifications(); // its notification seen (Android 13+) before its service starts64 builds)
                     if ("listen".equals(name)) Near.listen(MainActivity.this, on); else Near.background(MainActivity.this, on);
                     startMic();
                     return; // kept by Near
@@ -213,7 +213,7 @@ public class MainActivity extends Activity implements Speaker, Device {
                 return android.view.WindowInsets.CONSUMED;
             }
         });
-        if (Sight.on(this) && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) Sight.set(this, true);
+        if (Sight.on(this) && sightNeeds().length == 0) Sight.set(this, true); // camera and notifications allowed: never unseen
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED // her tablet: over a swipe lock screen
                 | WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD);
         // the screen is the device's: it goes off as the device's settings say, and stays off when she wakes (the
@@ -386,7 +386,11 @@ public class MainActivity extends Activity implements Speaker, Device {
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
         if (code == 1 && r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) startMic();
         if (code == 3) { Near.start(this); nearDone(""); } // Near.granted's question answered: her card shows how it stands
-        if (code == 4 && r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) Sight.set(this, true); // the camera allowed: Sight on
+        if (code == 4) { // Sight's camera and notifications: on only when both are allowed; else her card stays off
+            if (sightNeeds().length == 0) Sight.set(this, true);
+            else Sight.prefs(this).edit().putBoolean("on", false).putString("why", "needs the camera and notifications allowed").commit();
+        }
+        if (code == 1) askNotifications(); // the mic answered (her setup's first question): then her notifications, before any service of hers
         if (code == Scan.ASK) Log.i("fsttm", "scan: the local network " + (r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED ? "allowed" : "refused")); // its plugin looks again
     }
 
@@ -420,13 +424,26 @@ public class MainActivity extends Activity implements Speaker, Device {
         }});
     }
 
-    /** Her setup's notification (SetupService) shown on Android 13+: asked once per start, with her setup's guide. */
+    /** Her services' notifications shown on Android 13+ (the controller, 2026-12-16: on the Pixel none was asked, and
+     *  none shown): asked once per start, before the first of her services starts (after the mic's question, with her
+     *  setup's guide, before a channel keeps her online, before running behind other apps). Any thread. */
     static boolean notificationsAsked;
     void askNotifications() {
         if (android.os.Build.VERSION.SDK_INT < 33 || notificationsAsked) return;
+        if (checkSelfPermission("android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED) return;
         notificationsAsked = true;
-        if (checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
+        runOnUiThread(new Runnable() { public void run() {
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 2);
+        }});
+    }
+
+    /** sightNeeds: what Sight still needs allowed: the camera, and (Android 13+) her notifications. */
+    String[] sightNeeds() {
+        java.util.List<String> n = new java.util.ArrayList<>();
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) n.add(Manifest.permission.CAMERA);
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
+            n.add("android.permission.POST_NOTIFICATIONS");
+        return n.toArray(new String[0]);
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
@@ -806,9 +823,11 @@ public class MainActivity extends Activity implements Speaker, Device {
                 case "alarms.show":
                     return launch(new Intent(AlarmClock.ACTION_SHOW_ALARMS), "shown");
                 case "app.busy": // her setup works out of the app's sight: kept running (SetupService), or no longer
+                    if (a.optBoolean("on")) askNotifications();
                     SetupService.busy(this, a.optBoolean("on"), a.optString("why"));
                     return ok(a.optBoolean("on") ? "kept running" : "released");
                 case "app.online": // one of her messaging channels linked: kept online (OnlineService), or no longer
+                    if (a.optBoolean("on")) askNotifications();
                     OnlineService.online(this, a.optBoolean("on"), a.optString("why"));
                     return ok(a.optBoolean("on") ? "online" : "offline");
                 case "app.scan": // a plugin's look for the local network's services (nina-live host "scan TYPE"): Scan

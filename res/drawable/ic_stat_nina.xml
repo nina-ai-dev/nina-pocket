@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Her status-bar icon (white on transparent: Android tints it): her seven-pointed star, as in her hair. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+  <path android:fillColor="#FFFFFFFF"
+      android:pathData="M12,2 L13.95,7.95 L19.82,6.05 L16.39,11.21 L21.75,14.22 L15.6,14.88 L16.34,21 L12,16.6 L7.66,21 L8.4,14.88 L2.25,14.22 L7.61,11.21 L4.18,6.05 L10.05,7.95 Z"/>
+</vector>

@@ -20,7 +20,7 @@ import android.util.Log;
 // notification "Nina is online", and no wake lock of its own: Android keeps a foreground service's process and its
 // network; the phone sleeps as it would.
 public class OnlineService extends Service {
-    static final String TAG = "fsttm", CHANNEL = "online";
+    static final String TAG = "fsttm", CHANNEL = "online2";
     static final int ID = 8;
 
     /** on: the service started (why: the notification's line, e.g. "WhatsApp"); off: stopped. Never throws. */
@@ -40,21 +40,13 @@ public class OnlineService extends Service {
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         String why = intent != null ? intent.getStringExtra("why") : null;
-        Notification.Builder b;
-        if (Build.VERSION.SDK_INT >= 26) {
-            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-            nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Her messages", NotificationManager.IMPORTANCE_MIN));
-            b = new Notification.Builder(this, CHANNEL);
-        } else {
-            b = new Notification.Builder(this);
-        }
+        Notification.Builder b = Notes.builder(this, Notes.channel(this, CHANNEL, "Her messages", "online")); // Notes: low, not min
         int pf = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
         PendingIntent back = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), pf);
         Notification n = b.setContentTitle("Nina is online")
                 .setContentText(why == null || why.isEmpty() ? "her messages" : "on " + why)
-                .setSmallIcon(android.R.drawable.stat_notify_chat)
-                .setContentIntent(back).setOngoing(true).build();
+                .setContentIntent(back).build();
         try {
             if (Build.VERSION.SDK_INT >= 34) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING);
             else if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);

@@ -129,11 +129,17 @@ final class Near {
 
     /** start: the service on when running in the background is asked for, off when not; started
      *  again when what it does changed. */
+    // What it runs for is decided here, once, and handed to the service: a service asked for in the foreground must
+    // go into it (2026-12-16, the emulator, Android 16: the service, deciding again a moment later, found nothing to
+    // do and stopped before startForeground: ForegroundServiceDidNotStartInTimeException, the app ended).
     static void start(Context c) {
         Context app = c.getApplicationContext();
         try {
-            if (!background(app) && !heard) { app.stopService(new Intent(app, BackgroundService.class)); return; }
-            Intent i = new Intent(app, BackgroundService.class);
+            boolean bg = background(app);
+            boolean mic = (heard || bg && listen(app)) && app.checkSelfPermission("android.permission.RECORD_AUDIO") == PackageManager.PERMISSION_GRANTED;
+            boolean ble = bg && !places(app).isEmpty() && permitted(app);
+            if (!mic && !ble) { app.stopService(new Intent(app, BackgroundService.class)); return; }
+            Intent i = new Intent(app, BackgroundService.class).putExtra("mic", mic).putExtra("ble", ble);
             if (Build.VERSION.SDK_INT >= 26) app.startForegroundService(i); else app.startService(i);
         } catch (Exception e) { Log.w(TAG, "background: the service: " + e); } // Android 12+: not from behind; at her next opening
     }

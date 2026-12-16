@@ -83,18 +83,10 @@ public class KeepService extends Service {
     }
 
     Notification notification() {
-        Notification.Builder b;
-        if (Build.VERSION.SDK_INT >= 26) {
-            ((android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE)).createNotificationChannel(
-                    new android.app.NotificationChannel(PREFS, "Kept running", android.app.NotificationManager.IMPORTANCE_MIN));
-            b = new Notification.Builder(this, PREFS);
-        } else {
-            b = new Notification.Builder(this).setPriority(Notification.PRIORITY_MIN);
-        }
+        Notification.Builder b = Notes.builder(this, Notes.channel(this, "keep2", "Kept running", PREFS)); // Notes: low, not min
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
-        return b.setContentTitle("Nina is running").setSmallIcon(android.R.drawable.stat_notify_chat)
-                .setContentIntent(open).setOngoing(true).build();
+        return b.setContentTitle("Nina is running").setContentIntent(open).build();
     }
 
     @Override public void onTaskRemoved(Intent root) { closed(this); } // swiped away: closed by the person

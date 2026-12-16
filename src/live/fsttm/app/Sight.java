@@ -35,7 +35,7 @@ import org.json.JSONObject;
 //
 // Off unless switched on (her Android card; prefs "sight"). A foreground service, its notification saying so.
 public class Sight extends Service implements Camera.PreviewCallback, SensorEventListener {
-    static final String TAG = "fsttm", PREFS = "sight";
+    static final String TAG = "fsttm", PREFS = "sight", STOP = "live.fsttm.app.Sight.STOP";
     static final int ID = 11;
     // the tracker's tuning (the radar's rules: present after CONFIRM, absent after RELEASE without; tuned on the tablet)
     static final float ON = 0.10f, OFF = 0.05f, NEAR = 0.25f, REACH = 0.45f, UNIFORM = 0.8f, DARK = 15f, MOVED = 1.5f;
@@ -60,9 +60,16 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
     static boolean on(Context c) { return prefs(c).getBoolean("on", false); }
     static boolean shown(Context c) { return prefs(c).getBoolean("show", false); }
 
+    /** available: this build has the service (Google Play's arm64 build has not: arm64Play/AndroidManifest.xml). */
+    static boolean available(Context c) {
+        try { c.getPackageManager().getServiceInfo(new android.content.ComponentName(c, Sight.class), 0); return true; }
+        catch (Exception none) { return false; }
+    }
+
     /** Switched on or off (her card): kept, and the service started or stopped. */
     static void set(Context c, boolean on) {
-        prefs(c).edit().putBoolean("on", on).commit();
+        if (on && !available(c)) return; // not in this build: never started
+        prefs(c).edit().putBoolean("on", on).putString("why", "").commit();
         Context app = c.getApplicationContext();
         Intent i = new Intent(app, Sight.class);
         if (!on) { app.stopService(i); return; }
@@ -73,7 +80,8 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
     static String status(Context c) {
         Sight s = self;
         try {
-            JSONObject o = new JSONObject().put("on", on(c)).put("show", shown(c)).put("camera", c.getPackageManager().hasSystemFeature("android.hardware.camera.front"))
+            if (!available(c)) return new JSONObject().put("available", false).put("on", false).toString();
+            JSONObject o = new JSONObject().put("available", true).put("why", prefs(c).getString("why", "")).put("on", on(c)).put("show", shown(c)).put("camera", c.getPackageManager().hasSystemFeature("android.hardware.camera.front"))
                     .put("accelerometer", ((SensorManager) c.getSystemService(SENSOR_SERVICE)).getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null);
             if (s == null) return o.put("phase", "off").toString();
             Motion m = s.m;
@@ -97,10 +105,27 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
         h.post(new Runnable() { public void run() { open(); }});
     }
 
+    // onStartCommand: in the foreground as a camera service (its type said, Android 10+), or off. Not restarted by
+    // Android after it closed her (START_NOT_STICKY): from behind, Android 14+ lets no service open the camera
+    // (while-in-use); she starts it again when her screen opens (MainActivity). Its notification's Stop: off.
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        startForeground(ID, notification());
+        if (intent != null && STOP.equals(intent.getAction())) { off(this, ""); return START_NOT_STICKY; }
+        try {
+            if (Build.VERSION.SDK_INT >= 29) startForeground(ID, notification(), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA);
+            else startForeground(ID, notification());
+        } catch (Exception e) { // Android refused it (from behind, or the camera not allowed): off, and her card says why
+            Log.w(TAG, "sight: not in the foreground: " + e);
+            off(this, "Android did not let it start: open her and switch it on again");
+            return START_NOT_STICKY;
+        }
         if (!on(this)) { stopSelf(); return START_NOT_STICKY; }
-        return START_STICKY;
+        return START_NOT_STICKY;
+    }
+
+    /** off: switched off (her notification's Stop, or a refused start), why kept for her card ("" none). */
+    static void off(Context c, String why) {
+        prefs(c).edit().putBoolean("on", false).putString("why", why).commit();
+        c.getApplicationContext().stopService(new Intent(c.getApplicationContext(), Sight.class));
     }
 
     @Override public void onDestroy() {
@@ -112,19 +137,16 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
         super.onDestroy();
     }
 
+    // notification: in the shade while the camera watches (Notes: a channel of low importance, sight2, replacing the
+    // old one of minimum importance, "sight", which folded it away), with Stop: the camera never runs unseen
+    @SuppressWarnings("deprecation")
     Notification notification() {
-        Notification.Builder b;
-        if (Build.VERSION.SDK_INT >= 26) {
-            ((android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE)).createNotificationChannel(
-                    new android.app.NotificationChannel(PREFS, "Who is in front", android.app.NotificationManager.IMPORTANCE_MIN));
-            b = new Notification.Builder(this, PREFS);
-        } else {
-            b = new Notification.Builder(this).setPriority(Notification.PRIORITY_MIN);
-        }
+        Notification.Builder b = Notes.builder(this, Notes.channel(this, "sight2", "Who is in front", PREFS));
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
-        return b.setContentTitle("Nina sees who is in front").setContentText("by the camera, on this device only: no picture is kept or sent")
-                .setSmallIcon(android.R.drawable.ic_menu_camera).setContentIntent(open).setOngoing(true).build();
+        PendingIntent stop = PendingIntent.getService(this, 1, new Intent(this, Sight.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
+        return b.setContentTitle("Nina watches for movement").setContentText("front camera, numbers only: no picture is kept or sent")
+                .setContentIntent(open).addAction(new Notification.Action.Builder(0, "Stop", stop).build()).build();
     }
 
     void open() {

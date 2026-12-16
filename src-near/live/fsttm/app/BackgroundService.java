@@ -92,7 +92,7 @@ public class BackgroundService extends Service {
 
     Notification note(String text) {
         // Android 7.1 (API 25, arm64 since 2026-12-16: Play serves every 64-bit phone this build): no channels then
-        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
+        Notification.Builder b = Notes.builder(this, CHANNEL);
         PendingIntent back = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
         String what = Near.heard ? "Her mic is on" : Near.listen(this) ? (wakeWord ? "Listening for her name" : "Not listening: her wake word is off") : "";
@@ -100,17 +100,20 @@ public class BackgroundService extends Service {
         return b.setContentTitle(text == null ? "Nina" : "Nina said")
                 .setContentText(text == null ? what : text)
                 .setStyle(text == null ? null : new Notification.BigTextStyle().bigText(text))
-                .setSmallIcon(android.R.drawable.stat_notify_chat).setContentIntent(back).setOngoing(true).setOnlyAlertOnce(true).build();
+                .setContentIntent(back).build();
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         boolean bg = Near.background(this); // running in the background asked for; else only her mic (Near.heard)
         places = bg ? android.text.TextUtils.join(", ", Near.places(this).keySet()) : "";
-        boolean mic = (Near.heard || bg && Near.listen(this)) && checkSelfPermission("android.permission.RECORD_AUDIO") == android.content.pm.PackageManager.PERMISSION_GRANTED;
-        boolean ble = !places.isEmpty() && Near.permitted(this);
-        if (!mic && !ble) { stopSelf(); return START_NOT_STICKY; }
+        // mic, ble: as Near.start decided them (never decided again here: asked for in the foreground, it goes there);
+        // restarted by Android (no intent): decided as Near.start would
+        boolean mic = intent != null ? intent.getBooleanExtra("mic", false)
+                : (Near.heard || bg && Near.listen(this)) && checkSelfPermission("android.permission.RECORD_AUDIO") == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        boolean ble = intent != null ? intent.getBooleanExtra("ble", false) : !places.isEmpty() && Near.permitted(this);
+        if (!mic && !ble) { stopSelf(); return START_NOT_STICKY; } // only a restart by Android (startService) comes here
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Nina in the background, and her words", NotificationManager.IMPORTANCE_LOW));
+        Notes.channel(this, CHANNEL, "Nina in the background, and her words", null);
         try {
             int type = (mic ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE : 0) | (ble ? ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE : 0);
             if (Build.VERSION.SDK_INT >= 30) startForeground(ID, note(null), type);

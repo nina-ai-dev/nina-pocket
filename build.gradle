@@ -102,6 +102,7 @@ android {
         arm32 { java.srcDirs = ['src-nonear'] }
         arm64 { java.srcDirs = ['src-near']; manifest.srcFile 'near/AndroidManifest.xml' }
         play { java.srcDirs = ['src-play'] }    // PlayAuth, QRScan: Google's
+        arm64Play { manifest.srcFile 'arm64Play/AndroidManifest.xml' } // Google Play's arm64: no Sight (the camera)
         open { java.srcDirs = ['src-noplay'] }  // PlayAuth: none; QRScan: the phone's scanner app
         variants.each { v, abi ->
             getByName(v) {
