@@ -60,15 +60,8 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
     static boolean on(Context c) { return prefs(c).getBoolean("on", false); }
     static boolean shown(Context c) { return prefs(c).getBoolean("show", false); }
 
-    /** available: this build has the service (Google Play's builds have not: play/AndroidManifest.xml). */
-    static boolean available(Context c) {
-        try { c.getPackageManager().getServiceInfo(new android.content.ComponentName(c, Sight.class), 0); return true; }
-        catch (Exception none) { return false; }
-    }
-
     /** Switched on or off (her card): kept, and the service started or stopped. */
     static void set(Context c, boolean on) {
-        if (on && !available(c)) return; // not in this build: never started
         prefs(c).edit().putBoolean("on", on).commit();
         Context app = c.getApplicationContext();
         Intent i = new Intent(app, Sight.class);
@@ -80,8 +73,7 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
     static String status(Context c) {
         Sight s = self;
         try {
-            if (!available(c)) return new JSONObject().put("available", false).put("on", false).toString();
-            JSONObject o = new JSONObject().put("available", true).put("on", on(c)).put("show", shown(c)).put("camera", c.getPackageManager().hasSystemFeature("android.hardware.camera.front"))
+            JSONObject o = new JSONObject().put("on", on(c)).put("show", shown(c)).put("camera", c.getPackageManager().hasSystemFeature("android.hardware.camera.front"))
                     .put("accelerometer", ((SensorManager) c.getSystemService(SENSOR_SERVICE)).getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null);
             if (s == null) return o.put("phase", "off").toString();
             Motion m = s.m;
@@ -131,7 +123,7 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
         }
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
-        return b.setContentTitle("Nina sees who is in front").setContentText("by the camera, on this tablet only: no picture is kept or sent")
+        return b.setContentTitle("Nina sees who is in front").setContentText("by the camera, on this device only: no picture is kept or sent")
                 .setSmallIcon(android.R.drawable.ic_menu_camera).setContentIntent(open).setOngoing(true).build();
     }
 

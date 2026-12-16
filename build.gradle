@@ -101,7 +101,7 @@ android {
         // (src-nonear/: the small devices get a subset, the maintainer 2026-12-07)
         arm32 { java.srcDirs = ['src-nonear'] }
         arm64 { java.srcDirs = ['src-near']; manifest.srcFile 'near/AndroidManifest.xml' }
-        play { java.srcDirs = ['src-play']; manifest.srcFile 'play/AndroidManifest.xml' }    // PlayAuth, QRScan: Google's; no Sight
+        play { java.srcDirs = ['src-play'] }    // PlayAuth, QRScan: Google's
         open { java.srcDirs = ['src-noplay'] }  // PlayAuth: none; QRScan: the phone's scanner app
         variants.each { v, abi ->
             getByName(v) {
