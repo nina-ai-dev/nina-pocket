@@ -243,18 +243,24 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
         reach = present && (moved || ema >= REACH);
         trend = tr;
         if (present != was || !told.startsWith(key())) tell();
-        if (present && !was) light();
+        if (present && now - litAt >= LIT_EVERY) light(now);
     }
+
+    long litAt = -LIT_EVERY; // the last light(): asked at most every LIT_EVERY while someone is here
+    static final long LIT_EVERY = 5000;
 
     /** light: someone came (motion): the screen on and her page in front (the maintainer, 2026-12-16: "motion turns the
      *  screen on and makes her face look up, and voice-awake stays on near and within reach. Then her usual timeout puts
-     *  her back to sleep"). A short wake lock that wakes the screen and leaves it on as a touch would: the device's own
+     *  her back to sleep"). Someone here with the screen off (they came, or moved again after it went off; Fire,
+     *  2026-12-16: present all along, the screen off, nothing lit): a short wake lock that wakes the screen and leaves it on as a touch would: the device's own
      *  timeout dims it and turns it off again (no window flag: those relit the Fire at every layout, 2026-12-12). Her
      *  page is brought to the front only when the screen was off, never over an app someone is using. */
-    void light() {
+    void light(long now) {
+        litAt = now;
         android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
         if (pm == null) return;
         boolean off = !pm.isInteractive();
+        if (!off) return; // on already: the device's timeout runs from its last touch, as the person left it
         @SuppressWarnings("deprecation")
         android.os.PowerManager.WakeLock w = pm.newWakeLock(android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK
                 | android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP | android.os.PowerManager.ON_AFTER_RELEASE, "nina:sight");
