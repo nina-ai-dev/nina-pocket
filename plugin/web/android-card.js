@@ -35,7 +35,15 @@ class NinaAndroidCard extends Base {
         <div class="row"><label>Who is in front</label><input type="checkbox" class="sgt" aria-label="who is in front, by the camera"></div>
         <div class="note">By this tablet's front camera, and by the tablet being moved: she knows someone came, as with a radar, and listens. No picture is kept or sent; only how much moved. It sees nothing in the dark.</div>
         <div class="row"><label>Its numbers on the screen</label><input type="checkbox" class="sgs" aria-label="its numbers on the screen"></div>
-        <div class="note sgnote"></div></div>`;
+        <div class="note sgnote"></div></div>
+      <div class="row"><label>Report an answer</label><button class="ghost rep">Report…</button></div>
+      <div class="note">Something wrong or worrying in what she said? You write what, see exactly what goes, and send it with your own app.</div>
+      <div class="repbox" hidden>
+        <div class="row"><textarea class="repc" rows="3" style="flex:1" placeholder="what was wrong in her answer" aria-label="your concern"></textarea></div>
+        <div class="note">This is what goes, nothing else: your words and the last turns of the conversation. No account, key or device is named.</div>
+        <pre class="note repv" style="white-space:pre-wrap;max-height:40vh;overflow:auto;margin:4px 0"></pre>
+        <div class="row"><button class="repsend">Send with…</button><button class="ghost repgh">As a GitHub issue</button><button class="ghost repx">Close</button></div>
+        <div class="note repmsg"></div></div>`;
     const q = (s) => this.root.querySelector(s);
     q(".up").addEventListener("click", async () => {
       const act = this.installed ? ["plugin_uninstall", "nina-android"] : ["plugin_install", "nina-android"];
@@ -95,6 +103,43 @@ class NinaAndroidCard extends Base {
       q(".sgs").addEventListener("change", () => { app.set("sight_show", q(".sgs").checked); setTimeout(drawSight, 300); });
       drawSight();
     }
+    // Report an answer (report.js; Google Play's rule for an app that makes content with AI): the person's concern and
+    // the last turns, shown in full; sent only by the person, with their own app (the share sheet: NinaApp.report) or as
+    // a GitHub issue they submit; nothing is sent from here
+    const rep = { events: [], persona: "" };
+    const report = import(new URL("./report.js", import.meta.url));
+    const draw = async () => {
+      const { reportText } = await report;
+      q(".repv").textContent = reportText({ concern: q(".repc").value, events: rep.events, app: app?.version?.() || "",
+        persona: rep.persona, now: Math.floor(Date.now() / 1000) });
+    };
+    q(".rep").addEventListener("click", async () => {
+      const box = q(".repbox");
+      box.hidden = !box.hidden;
+      if (box.hidden) return;
+      q(".repmsg").textContent = "";
+      const [ev, st] = await Promise.all([fetch(`${panelOf()}/api/conversation`).then((r) => r.json()).catch(() => []),
+        fetch(`${panelOf()}/api/state`).then((r) => r.json()).catch(() => ({}))]);
+      rep.events = Array.isArray(ev) ? ev : [];
+      const ps = st.facts?.personas; rep.persona = (ps?.list || []).find((p) => p.name === ps?.active)?.said || "";
+      await draw();
+      q(".repc").focus();
+    });
+    q(".repc").addEventListener("input", draw);
+    q(".repx").addEventListener("click", () => { q(".repbox").hidden = true; });
+    q(".repsend").addEventListener("click", async () => {
+      await draw();
+      if (!app?.report) { q(".repmsg").textContent = "this app cannot hand it to another app: use the GitHub issue"; return; }
+      app.report("Report an answer: Nina Pocket", q(".repv").textContent);
+      q(".repmsg").textContent = app.reportTo?.() ? `addressed to ${app.reportTo()}: press send in the app you chose` : "choose the app and the recipient, and press send there";
+    });
+    q(".repgh").addEventListener("click", async () => {
+      await draw();
+      const { issueURL } = await report;
+      const u = issueURL(q(".repv").textContent);
+      if (app?.open) app.open(u); else window.open(u, "_blank");
+      q(".repmsg").textContent = "GitHub opens with the report filled in: read it there and press Submit (a GitHub account is needed)";
+    });
     fetch(`${panelOf()}/api/state`).then((r) => r.json()).then((s) => this.take(s.facts?.settings?.market)).catch(() => {});
   }
   getCardSize() { return 5; }

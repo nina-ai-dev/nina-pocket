@@ -23,7 +23,7 @@
 # Studio's /opt/android-studio/jbr when there), KEYSTORE / KEYSTORE_PASS / KEY_ALIAS (Gradle: else
 # ~/.config/nina/nina-pocket-release.{jks,pass} when there, else the SDK's debug key; --legacy: else the debug key),
 # VERSION_CODE (default the commits on HEAD), DEBUGGABLE=1 (a developer's own build: run-as, the WebView's inspector;
-# never a release), NINA_SIGNIN_JSON (Nina's Desktop sign-in client's JSON, put in the APK), EMULATOR=1 (arm64 for
+# never a release), REPORT_ADDRESS (Report an answer's email address), NINA_SIGNIN_JSON (Nina's Desktop sign-in client's JSON, put in the APK), EMULATOR=1 (arm64 for
 # Android Studio's x86_64 emulator, whose ARM translation runs it: out/nina-pocket-arm64-emulator.apk; tests only,
 # never a release; see below).
 set -euo pipefail
@@ -246,6 +246,9 @@ if [ -n "${NINA_SIGNIN_JSON:-}" ]; then
 else
   echo "   (no NINA_SIGNIN_JSON: no Nina sign-in client in this APK; her setup asks for the person's own)"
 fi
+# REPORT_ADDRESS: where Report an answer addresses its email (her Android card; MainActivity.reportAddress); without
+# it the person picks the recipient in their own app, or opens a GitHub issue
+if [ -n "${REPORT_ADDRESS:-}" ]; then printf '%s' "$REPORT_ADDRESS" > "$out/assets/report-address.txt"; else rm -f "$out/assets/report-address.txt"; fi
 cp -rL "$KIOSK/ha-ui/www/nina" "$out/assets/nina-ui"
 rm -f "$out/assets/nina-ui"/_test-* "$out/assets/nina-ui/parallax-test.html"
 # her faces and scenes as nina-kiosk has them: the same files as on a host (the user, 2026-12-09: smaller phone images

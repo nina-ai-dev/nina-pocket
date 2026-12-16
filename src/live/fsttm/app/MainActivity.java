@@ -56,6 +56,27 @@ public class MainActivity extends Activity implements Speaker, Device {
             return true;
         }
         @JavascriptInterface public void hush() { if (tts != null) tts.stop(); }
+        // report: Report an answer (her Android card; Google Play's rule for an app that makes content with AI): the text
+        // the person has read in full, handed to their own app by Android's share sheet (an email app, a messenger),
+        // addressed to the report address this build carries (assets/report-address.txt, build.sh REPORT_ADDRESS) when
+        // it has one. Nothing is sent from here: the person chooses the app and presses send there.
+        @JavascriptInterface public void report(final String subject, final String text) {
+            runOnUiThread(new Runnable() { public void run() {
+                Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_SUBJECT, subject == null ? "Report an answer" : subject)
+                        .putExtra(Intent.EXTRA_TEXT, text == null ? "" : text);
+                String to = reportAddress();
+                if (!to.isEmpty()) i.putExtra(Intent.EXTRA_EMAIL, new String[]{to});
+                try { startActivity(Intent.createChooser(i, "Send the report with")); }
+                catch (Exception e) { Log.w(TAG, "report: no app to send it with: " + e); }
+            }});
+        }
+        // reportTo: where a report goes, as the build carries it ("" none: the person picks the recipient)
+        @JavascriptInterface public String reportTo() { return reportAddress(); }
+        // version: the app's own, for a report ("0.1.135-arm64")
+        @JavascriptInterface public String version() {
+            try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return ""; }
+        }
         // open: a web page in the system browser (Google's sign-in: its redirect comes back to her panel on
         // 127.0.0.1); only http and https
         @JavascriptInterface public void open(final String url) {
@@ -1032,6 +1053,15 @@ public class MainActivity extends Activity implements Speaker, Device {
             if (i.hasExtra(k)) { ed.putString(k, String.valueOf(i.getStringExtra(k))); any = true; Log.i(TAG, k + ": " + i.getStringExtra(k)); }
         }
         if (any) ed.commit();
+    }
+
+    /** reportAddress: the address reports go to, as this build carries it (assets/report-address.txt), else "". */
+    String reportAddress() {
+        try (java.io.InputStream in = getAssets().open("report-address.txt")) {
+            byte[] b = new byte[256]; int n = in.read(b);
+            String a = n > 0 ? new String(b, 0, n, "UTF-8").trim() : "";
+            return a.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+") ? a : "";
+        } catch (Exception none) { return ""; }
     }
 
     static String ok(String status) { return "{\"status\":\"" + status + "\"}"; }
