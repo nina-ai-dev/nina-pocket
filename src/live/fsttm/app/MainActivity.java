@@ -354,6 +354,7 @@ public class MainActivity extends Activity implements Speaker, Device {
         if (code == 1 && r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) startMic();
         if (code == 3) { Near.start(this); nearDone(""); } // Near.granted's question answered: her card shows how it stands
         if (code == 4 && r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) Sight.set(this, true); // the camera allowed: Sight on
+        if (code == Scan.ASK) Log.i("fsttm", "scan: the local network " + (r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED ? "allowed" : "refused")); // its plugin looks again
     }
 
     // Sight's numbers over her page (sight_show), twice a second while shown and she is in front
@@ -777,6 +778,8 @@ public class MainActivity extends Activity implements Speaker, Device {
                 case "app.online": // one of her messaging channels linked: kept online (OnlineService), or no longer
                     OnlineService.online(this, a.optBoolean("on"), a.optString("why"));
                     return ok(a.optBoolean("on") ? "online" : "offline");
+                case "app.scan": // a plugin's look for the local network's services (nina-live host "scan TYPE"): Scan
+                    return Scan.look(this, a.optString("type"), a.optInt("seconds", 6));
                 case "app.restart": { // her setup wrote what she reads at her start: the app starts again (Restarter, from the front)
                     final Intent i = new Intent(getApplicationContext(), Restarter.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             .putExtra("pid", android.os.Process.myPid());

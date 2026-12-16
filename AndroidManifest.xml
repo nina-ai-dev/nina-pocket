@@ -13,6 +13,10 @@
   <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="false"/>
   <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
   <uses-permission android:name="android.permission.INTERNET"/>
+  <!-- a plugin's look for the local network's services (Scan): the multicast lock while it looks; the local network's
+       permission where Android has one, asked only when a plugin looks (unknown to older Androids: ignored there) -->
+  <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
+  <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK"/>
   <uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>
   <!-- her setup kept running while the person is in the browser or while she makes their projects (SetupService) -->
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
