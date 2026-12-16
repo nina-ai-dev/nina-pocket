@@ -36,6 +36,7 @@ public class MainActivity extends Activity implements Speaker, Device {
     Thread mic;
     AudioTrack voice; // her speech, streamed
     android.speech.tts.TextToSpeech tts; boolean ttsReady; // the device's own voice: her setup's narration (no Gemini key yet)
+    String ttsFirst; // the line that made it (NinaApp.say), said once it is ready
     SharedPreferences prefs; // the person's mic and voice switches (her card's buttons), kept across restarts
     volatile boolean micOn = true, voiceOn = true;
     PlayAuth play; // Google's sign-in through Google Play services (arm64: src-play/; arm32 and --legacy: none, src-noplay/)
@@ -44,10 +45,13 @@ public class MainActivity extends Activity implements Speaker, Device {
     public class NinaApp {
         // say: a line in the device's own voice (Android's text-to-speech): her guided setup's narration, which a
         // first setup cannot give her Gemini voice (no key yet); a new line cuts the last. hush: stops it.
+        // The voice is made at the first line, not at the app's start: only her setup speaks with it, and a Nina with
+        // her Gemini key never does (about 5 MB saved at every start on a small tablet; the maintainer, 2026-12-16).
         @JavascriptInterface public boolean say(final String text) {
-            if (!ttsReady || text == null || text.trim().isEmpty()) return false;
+            if (text == null || text.trim().isEmpty()) return false;
             runOnUiThread(new Runnable() { public void run() {
-                tts.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "nina-setup");
+                if (tts == null) { ttsFirst = text; startTTS(); return; } // said once it is ready (startTTS)
+                if (ttsReady) tts.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "nina-setup");
             }});
             return true;
         }
@@ -143,7 +147,6 @@ public class MainActivity extends Activity implements Speaker, Device {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        startTTS();
         web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
@@ -1041,6 +1044,10 @@ public class MainActivity extends Activity implements Speaker, Device {
                 int r = tts.setLanguage(java.util.Locale.US);
                 ttsReady = r != android.speech.tts.TextToSpeech.LANG_MISSING_DATA && r != android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED;
                 Log.i("fsttm", "tts: " + (ttsReady ? "ready" : "no English voice"));
+                final String first = ttsFirst; ttsFirst = null;
+                if (ttsReady && first != null) runOnUiThread(new Runnable() { public void run() {
+                    if (tts != null) tts.speak(first, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "nina-setup");
+                }});
             }
         });
     }
