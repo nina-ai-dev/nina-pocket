@@ -21,7 +21,18 @@ import android.util.Log;
 // network; the phone sleeps as it would.
 public class OnlineService extends Service {
     static final String TAG = "fsttm", CHANNEL = "online2";
-    static final int ID = 8;
+    static final int ID = Notes.SHARED; // shared with BackgroundService: a line each (Notes)
+
+    /** line: her messages' line in the shared notification ("communication", the WhatsApp plugin's name: WhatsApp). */
+    static String line(String why) {
+        String what = why == null || why.isEmpty() ? "Her messages" : "communication".equals(why) ? "WhatsApp" : why;
+        return what + " linked: she reads and answers your chats";
+    }
+
+    PendingIntent back() {
+        return PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
+    }
 
     /** on: the service started (why: the notification's line, e.g. "WhatsApp"); off: stopped. Never throws. */
     static void online(Context c, boolean on, String why) {
@@ -40,13 +51,8 @@ public class OnlineService extends Service {
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         String why = intent != null ? intent.getStringExtra("why") : null;
-        Notification.Builder b = Notes.builder(this, Notes.channel(this, CHANNEL, "Her messages", "online")); // Notes: low, not min
-        int pf = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
-        PendingIntent back = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), pf);
-        Notification n = b.setContentTitle("Nina is online")
-                .setContentText(why == null || why.isEmpty() ? "her messages" : "on " + why)
-                .setContentIntent(back).build();
+        Notes.line("online", line(why));
+        Notification n = Notes.shared(this, Notes.channel(this, CHANNEL, "Her messages", "online"), back()); // Notes: low, not min
         try {
             if (Build.VERSION.SDK_INT >= 34) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING);
             else if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
@@ -60,7 +66,7 @@ public class OnlineService extends Service {
     }
 
     @Override public void onDestroy() {
-        if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE); else stopForeground(true);
+        Notes.stop(this, "online", CHANNEL, back());
         Log.i(TAG, "online: no longer kept running");
         super.onDestroy();
     }

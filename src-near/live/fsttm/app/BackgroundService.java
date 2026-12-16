@@ -39,7 +39,7 @@ import javax.crypto.spec.SecretKeySpec;
 // events: reply_done). The same events tell it whether she is awake and whether her wake word is in use.
 public class BackgroundService extends Service {
     static final String TAG = "fsttm", CHANNEL = "near";
-    static final int ID = 8;
+    static final int ID = Notes.SHARED; // shared with OnlineService: a line each (Notes)
     static final ParcelUuid UUID = ParcelUuid.fromString("2d07c32c-f665-4345-aae8-1494b8abeaf2");
     static final long WINDOW = 300;
     static volatile String said; // for her card: the advertisement "on", or why not
@@ -92,15 +92,19 @@ public class BackgroundService extends Service {
 
     Notification note(String text) {
         // Android 7.1 (API 25, arm64 since 2026-12-16: Play serves every 64-bit phone this build): no channels then
-        Notification.Builder b = Notes.builder(this, CHANNEL);
-        PendingIntent back = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
         String what = Near.heard ? "Her mic is on" : Near.listen(this) ? (wakeWord ? "Listening for her name" : "Not listening: her wake word is off") : "";
         if (!places.isEmpty()) what += (what.isEmpty() ? "T" : "; t") + "his phone is the owner's at " + places;
-        return b.setContentTitle(text == null ? "Nina" : "Nina said")
-                .setContentText(text == null ? what : text)
-                .setStyle(text == null ? null : new Notification.BigTextStyle().bigText(text))
-                .setContentIntent(back).build();
+        Notes.line("near", what.isEmpty() ? null : what); // the shared notification's line (Notes; OnlineService has its own)
+        if (text == null) return Notes.shared(this, CHANNEL, back());
+        String others = Notes.text("\n"); // what she said, and below it the roles running
+        return Notes.builder(this, CHANNEL).setContentTitle("Nina said").setContentText(text)
+                .setStyle(new Notification.BigTextStyle().bigText(others.isEmpty() ? text : text + "\n\n" + others))
+                .setContentIntent(back()).build();
+    }
+
+    PendingIntent back() {
+        return PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
@@ -196,7 +200,7 @@ public class BackgroundService extends Service {
         h.removeCallbacks(turn);
         try { BluetoothAdapter a = Near.adapter(this); stopAds(a == null ? null : a.getBluetoothLeAdvertiser()); } catch (Exception ignored) { }
         if (words != null) words.interrupt();
-        stopForeground(STOP_FOREGROUND_REMOVE);
+        Notes.stop(this, "near", CHANNEL, back()); // her messages' line stays while OnlineService runs
         Log.i(TAG, "background: off");
         super.onDestroy();
     }
