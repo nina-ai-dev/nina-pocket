@@ -23,9 +23,10 @@ public class OnlineService extends Service {
     static final String TAG = "fsttm", CHANNEL = "online2";
     static final int ID = Notes.SHARED; // shared with BackgroundService: a line each (Notes)
 
-    /** line: her messages' line in the shared notification ("communication", the WhatsApp plugin's name: WhatsApp). */
+    /** line: her messages' line in the shared notification. why: the channels' own names, as their plugins give them
+     *  (the communication plugin's host "stay running WhatsApp"; several: "Signal, WhatsApp"); no name table here. */
     static String line(String why) {
-        String what = why == null || why.isEmpty() ? "Her messages" : "communication".equals(why) ? "WhatsApp" : why;
+        String what = why == null || why.isEmpty() ? "Her messages" : why;
         return what + " linked: she reads and answers your chats";
     }
 

@@ -169,7 +169,7 @@ public class MainActivity extends Activity implements Speaker, Device {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         // a test of the shared notification without a linked channel (debuggable builds only: DEBUGGABLE=1; a release
-        // ignores it): am start -n live.nina.pocket/live.fsttm.app.MainActivity --es online communication
+        // ignores it): am start -n live.nina.pocket/live.fsttm.app.MainActivity --es online WhatsApp
         if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 && getIntent().hasExtra("online"))
             OnlineService.online(this, true, getIntent().getStringExtra("online"));
         web = new WebView(this);
