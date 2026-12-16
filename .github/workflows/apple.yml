@@ -20,7 +20,7 @@ jobs:
       - name: the code beside it
         run: |
           get() { git init -q "$2" && git -C "$2" fetch -q --depth 1 "https://github.com/$1.git" "$3" && git -C "$2" checkout -q FETCH_HEAD; }
-          get nina-ai-dev/fsttm-live fsttm-live main
+          get nina-ai-dev/fsttm-live fsttm-live apple/portable   # its Apple fixes, on a branch until this smoke passes
           get nina-ai-dev/nina-live nina-live main
           get metis-lang-dev/metis-lang perotheia-packages/metis-lang master
           for p in nina-ha-plugin nina-google-plugin; do get "nina-ai-dev/$p" "$p" main; done

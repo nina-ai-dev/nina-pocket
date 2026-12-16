@@ -29,7 +29,10 @@ case "${1:-}" in
 desktop)
   runtime macosx arm64 -mmacosx-version-min=13.0
   export CGO_ENABLED=1 CGO_CFLAGS="-I$rt/c" CGO_LDFLAGS="-L$out/rt/macosx-arm64 -lmetis_rt -lc++"
-  (cd "$REPO_ROOT/nina-live" && go build -trimpath -o "$out/nina" ./cmd/nina)
+  # fsttm-live from the checkout beside (its Apple fixes before nina-live pins them): a copy of nina-live's go.mod
+  cp "$REPO_ROOT/nina-live/go.mod" "$out/nina.mod"; cp "$REPO_ROOT/nina-live/go.sum" "$out/nina.sum"
+  (cd "$REPO_ROOT/nina-live" && go mod edit -modfile "$out/nina.mod" -replace "github.com/nina-ai-dev/fsttm-live=$REPO_ROOT/fsttm-live" &&
+     go mod tidy -modfile "$out/nina.mod" > /dev/null 2>&1; go build -modfile "$out/nina.mod" -trimpath -o "$out/nina" ./cmd/nina)
   file "$out/nina"; otool -L "$out/nina"
   ;;
 bind)
