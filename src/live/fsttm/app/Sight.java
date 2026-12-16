@@ -60,8 +60,15 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
     static boolean on(Context c) { return prefs(c).getBoolean("on", false); }
     static boolean shown(Context c) { return prefs(c).getBoolean("show", false); }
 
+    /** available: this build has the service (Google Play's builds have not: play/AndroidManifest.xml). */
+    static boolean available(Context c) {
+        try { c.getPackageManager().getServiceInfo(new android.content.ComponentName(c, Sight.class), 0); return true; }
+        catch (Exception none) { return false; }
+    }
+
     /** Switched on or off (her card): kept, and the service started or stopped. */
     static void set(Context c, boolean on) {
+        if (on && !available(c)) return; // not in this build: never started
         prefs(c).edit().putBoolean("on", on).commit();
         Context app = c.getApplicationContext();
         Intent i = new Intent(app, Sight.class);
@@ -73,7 +80,8 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
     static String status(Context c) {
         Sight s = self;
         try {
-            JSONObject o = new JSONObject().put("on", on(c)).put("show", shown(c)).put("camera", c.getPackageManager().hasSystemFeature("android.hardware.camera.front"))
+            if (!available(c)) return new JSONObject().put("available", false).put("on", false).toString();
+            JSONObject o = new JSONObject().put("available", true).put("on", on(c)).put("show", shown(c)).put("camera", c.getPackageManager().hasSystemFeature("android.hardware.camera.front"))
                     .put("accelerometer", ((SensorManager) c.getSystemService(SENSOR_SERVICE)).getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null);
             if (s == null) return o.put("phase", "off").toString();
             Motion m = s.m;

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Google Play's builds (the play flavour): no "who is in front" (Sight: the front camera in a foreground service, for
+     a tablet that stays on a stand; the controller, 2026-12-16: Play asks a declaration and a demo video for each
+     foreground-service type, and a phone has no use for this one). Its service, the camera foreground permission and
+     the camera permission removed here; the app sees the service absent (Sight.available) and her card hides it.
+     The GitHub and F-Droid builds keep it. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+  <uses-permission android:name="android.permission.CAMERA" tools:node="remove"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" tools:node="remove"/>
+  <application>
+    <service android:name="live.fsttm.app.Sight" tools:node="remove"/>
+  </application>
+</manifest>
