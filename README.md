@@ -20,6 +20,13 @@ place for the weather are typed on the start page and stay on the device.
 
 ## Install and update
 
+**Google Play or GitHub: one or the other.** The copies from Google Play (internal testing first, 2026-12) are
+signed by Google's app-signing key; the copies from GitHub Releases, Obtainium and F-Droid by Nina's release key
+(below; F-Droid's by its own). Android updates an app only with a copy signed by the same key, so a phone cannot
+move between a Play copy and a GitHub or F-Droid copy by updating: uninstall the one (her setup, keys and
+conversation on the phone go with it) and install the other. On Play: arm64 phones get 0.1.N-arm64, older 32-bit
+phones 0.1.N-arm32; both target Android 16 (API 36). The Fire 7's own build (GitHub, arm32 open) is unchanged.
+
 Releases are on [GitHub Releases](https://github.com/nina-ai-dev/nina-pocket/releases), both variants signed with
 the release key (certificate SHA-256 `08:E8:F0:80:82:08:E8:90:2C:F4:D1:44:DF:01:C0:43:C7:7F:55:B8:91:ED:76:3C:D5:2B:96:36:44:CD:2F:A2`).
 The package `live.nina.pocket` is registered for Android developer verification under a limited-distribution
