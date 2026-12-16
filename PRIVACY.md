@@ -9,7 +9,7 @@ goes only where you send it, on your own key and your own account, and stays und
 
 ## What stays on your phone
 
-- Her memory and her log of what was said and done.
+- Her memory and her log of what was said and done, and the WhatsApp messages she received, if you linked WhatsApp.
 - Your keys (the Gemini key, and the Google sign-in if you choose it).
 - The camera, when you switch it on to let her notice someone in front of the screen. Its frames stay in memory, one
   at a time, and are never stored, sent or logged. Only the result is kept: someone is there or not, and how near.
@@ -25,6 +25,14 @@ Removing the app, or clearing its data, deletes all of it.
   directly with Google, on your account.
 - **Requests you make**: music on YouTube, the weather (Open-Meteo, by the place you name: the app has no location
   permission), travel connections (Transitous). Only the request itself is sent.
+- **WhatsApp messages**, only if you install her messaging plugin and link a WhatsApp number to her as a linked
+  device (best a number of her own). She then receives the messages of that number end-to-end encrypted, on the phone,
+  and keeps them there. Only the chats you approve on her WhatsApp card, and the groups you tick there, reach her: the
+  text of those messages, and the names and numbers of the people in them, go to Google's Gemini API with your own key
+  so that she can understand and answer, and her answers are sent from the linked number, in those chats only. The link's
+  keys stay on the phone; Unlink removes her device from the number and forgets its keys and its messages.
+- **Text messages (SMS)**: she does not send them herself. When you ask, she opens your messaging app with the text
+  filled in, and you send it.
 - **Your own home Nina**, if you pair the phone with it, over your network.
 - **A report you choose to send**: if you report an answer of hers from the app's settings, the app shows you what the
   report contains (your concern and the last part of the conversation) before you send it. Nothing is sent without
@@ -33,7 +41,8 @@ Removing the app, or clearing its data, deletes all of it.
 ## What the app never does
 
 No advertising, no advertising ID, no analytics or tracking, no crash reporting to us, no selling or sharing of data,
-no location tracking, no reading of your contacts.
+no location tracking, no reading of your phone's contacts (the people she knows on WhatsApp come only from the chats
+and groups you give her).
 
 ## How she acts
 
