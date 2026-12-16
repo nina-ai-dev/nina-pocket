@@ -24,8 +24,8 @@ import org.json.JSONObject;
 // Sight: who is in front of her screen, by its camera and by the tablet being moved, for a device with no radar (the
 // user, 2026-12-16: the Fire 7). It tells her panel what the radar tells it (fsttm-live cmd/radar -nina: the action
 // "presence", {present, near, in_reach, distance, trend}; nina-live core Presence), so she greets and engages as she
-// does with the radar; nothing of hers is in here. It does not turn the screen on (MainActivity: the screen is the
-// device's).
+// does with the radar; nothing of hers is in here. Someone coming turns the screen on (light: a wake lock, the device's
+// timeout turns it off again); her voice wakes only for someone near and within reach, as with the radar.
 //
 // The camera (the front one, its smallest preview): its exposure and white balance settle, then are locked; the room is
 // learned (Motion) and what is not the room is someone. A light switched, or the tablet moved, changes most of the
@@ -243,6 +243,29 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
         reach = present && (moved || ema >= REACH);
         trend = tr;
         if (present != was || !told.startsWith(key())) tell();
+        if (present && !was) light();
+    }
+
+    /** light: someone came (motion): the screen on and her page in front (the maintainer, 2026-12-16: "motion turns the
+     *  screen on and makes her face look up, and voice-awake stays on near and within reach. Then her usual timeout puts
+     *  her back to sleep"). A short wake lock that wakes the screen and leaves it on as a touch would: the device's own
+     *  timeout dims it and turns it off again (no window flag: those relit the Fire at every layout, 2026-12-12). Her
+     *  page is brought to the front only when the screen was off, never over an app someone is using. */
+    void light() {
+        android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+        if (pm == null) return;
+        boolean off = !pm.isInteractive();
+        @SuppressWarnings("deprecation")
+        android.os.PowerManager.WakeLock w = pm.newWakeLock(android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK
+                | android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP | android.os.PowerManager.ON_AFTER_RELEASE, "nina:sight");
+        w.acquire(1000); // released by itself; ON_AFTER_RELEASE: the screen stays on for the device's timeout
+        if (off) {
+            try {
+                startActivity(new android.content.Intent(this, MainActivity.class)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+            } catch (Exception e) { Log.w(TAG, "sight: her page: " + e); }
+        }
+        Log.i(TAG, "sight: someone came: the screen " + (off ? "on, her page in front" : "kept on"));
     }
 
     String key() { return present + "," + near + "," + reach; }
