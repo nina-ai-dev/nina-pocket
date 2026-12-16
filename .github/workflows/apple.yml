@@ -1,0 +1,46 @@
+# Nina on Apple's systems, a smoke test (apple/build.sh, apple/README.md): on GitHub's macOS runners (Apple silicon,
+# Xcode), from the mains. No signing, no publishing (the user, 2026-12-16: that is for people with an Apple
+# developer account). Steps: desktop (Nina for macOS), bind (her Go side for iOS, the Simulator and macOS).
+name: apple
+on:
+  push:
+    branches: ['apple/**']
+    paths: ['apple/**', '.github/workflows/apple.yml']
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        step: [desktop, bind]
+    steps:
+      - uses: actions/checkout@v5
+        with: {path: nina-pocket}
+      - name: the code beside it
+        run: |
+          get() { git init -q "$2" && git -C "$2" fetch -q --depth 1 "https://github.com/$1.git" "$3" && git -C "$2" checkout -q FETCH_HEAD; }
+          get nina-ai-dev/fsttm-live fsttm-live main
+          get nina-ai-dev/nina-live nina-live main
+          get metis-lang-dev/metis-lang perotheia-packages/metis-lang master
+          for p in nina-ha-plugin nina-google-plugin; do get "nina-ai-dev/$p" "$p" main; done
+          for d in fsttm-live nina-live perotheia-packages/metis-lang; do echo "$d $(git -C $d log --oneline -1)"; done
+          xcodebuild -version; xcrun --sdk iphoneos --show-sdk-version; uname -m
+      - uses: actions/setup-go@v6
+        with: {go-version: '1.26', cache: false}
+      - name: gomobile
+        if: matrix.step == 'bind'
+        run: |
+          go install golang.org/x/mobile/cmd/gomobile@v0.0.0-20261117202452-47699113848a
+          go install golang.org/x/mobile/cmd/gobind@v0.0.0-20261117202452-47699113848a
+          echo "$HOME/go/bin" >> "$GITHUB_PATH"
+      - name: apple/build.sh ${{ matrix.step }}
+        run: nina-pocket/apple/build.sh ${{ matrix.step }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: apple-${{ matrix.step }}
+          path: |
+            nina-pocket/out/apple/nina
+            nina-pocket/out/apple/Nina.xcframework
+          if-no-files-found: ignore
