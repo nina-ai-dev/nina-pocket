@@ -91,7 +91,8 @@ public class BackgroundService extends Service {
     }
 
     Notification note(String text) {
-        Notification.Builder b = new Notification.Builder(this, CHANNEL);
+        // Android 7.1 (API 25, arm64 since 2026-12-16: Play serves every 64-bit phone this build): no channels then
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
         PendingIntent back = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
         String what = Near.heard ? "Her mic is on" : Near.listen(this) ? (wakeWord ? "Listening for her name" : "Not listening: her wake word is off") : "";
@@ -109,7 +110,7 @@ public class BackgroundService extends Service {
         boolean ble = !places.isEmpty() && Near.permitted(this);
         if (!mic && !ble) { stopSelf(); return START_NOT_STICKY; }
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Nina in the background, and her words", NotificationManager.IMPORTANCE_LOW));
+        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Nina in the background, and her words", NotificationManager.IMPORTANCE_LOW));
         try {
             int type = (mic ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE : 0) | (ble ? ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE : 0);
             if (Build.VERSION.SDK_INT >= 30) startForeground(ID, note(null), type);

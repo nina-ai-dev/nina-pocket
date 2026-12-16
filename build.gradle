@@ -5,7 +5,7 @@
 //   ./build.sh arm64                       (or: ./gradlew assembleArm64Release)  → out/nina-pocket-arm64.apk
 //
 // Flavors: abi: arm32 (armeabi-v7a, Android 7.1+: the Fire 7, LineageOS 14.1; minSdk 25, target 25), arm64 (arm64-v8a,
-// Android 8+; minSdk 26, target 34); store: play (Google's sign-in and code scanner, Google Play services) or open (none:
+// Android 7.1+; minSdk 25: Play serves a 64-bit phone no 32-bit build, target 34); store: play (Google's sign-in and code scanner, Google Play services) or open (none:
 // the open catalogues, IzzyOnDroid and F-Droid, take no proprietary library). play targets API 36 (androidComponents,
 // below); arm32 play has Google's sign-in and scanner, which find no Play services on the Fire, quietly. APKs:
 // nina-pocket-arm64.apk (arm64 play), nina-pocket-arm64-open.apk, nina-pocket-arm32.apk (arm32 open), nina-pocket-arm32-play.apk. versionCode: the commits on HEAD (VERSION_CODE overrides);
@@ -77,7 +77,7 @@ android {
         }
         arm64 {
             dimension = 'abi'
-            minSdk = 26
+            minSdk = 25
             targetSdk = 34
             versionNameSuffix = '-arm64'
             ndk { abiFilters 'arm64-v8a' }

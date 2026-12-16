@@ -133,7 +133,8 @@ final class Near {
         Context app = c.getApplicationContext();
         try {
             if (!background(app) && !heard) { app.stopService(new Intent(app, BackgroundService.class)); return; }
-            app.startForegroundService(new Intent(app, BackgroundService.class));
+            Intent i = new Intent(app, BackgroundService.class);
+            if (Build.VERSION.SDK_INT >= 26) app.startForegroundService(i); else app.startService(i);
         } catch (Exception e) { Log.w(TAG, "background: the service: " + e); } // Android 12+: not from behind; at her next opening
     }
 

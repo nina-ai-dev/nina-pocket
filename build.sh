@@ -5,7 +5,7 @@
 #   ./build.sh [arm32|arm64|arm64-open] [--install] [--legacy] [--prepare]     → out/nina-pocket-<variant>.apk
 #
 # arm32: 32-bit ARM, Android 7.1+ (the Fire 7, LineageOS 14.1): minSdk 25, targetSdk 25; no Google Play services.
-# arm64: 64-bit ARM, Android 8+ (newer phones): minSdk 26, targetSdk 34; Google's sign-in and code scanner (Play).
+# arm64: 64-bit ARM, Android 7.1+ (minSdk 25, as arm32: Google Play serves a 64-bit phone no 32-bit-only build), targetSdk 34; Google's sign-in and code scanner (Play).
 # arm64-open: arm64 without Google Play services (the open catalogues: IzzyOnDroid, F-Droid): the pairing QR read by
 #   the phone's own scanner app, no Google sign-in (as arm32).
 # --prepare: only what the APK is made of, in out/<variant>/ (Gradle's ninaPrepare<Variant> task runs this: the
@@ -45,7 +45,7 @@ done
 apk=${apk:-$variant}   # out/nina-pocket-<apk>.apk
 case "$variant" in
   arm32) GOTARGET=android/arm   API=25 MIN=25 TARGET=25 ABI=armeabi-v7a CLANG=armv7a-linux-androideabi25 ;;
-  arm64) GOTARGET=android/arm64 API=26 MIN=26 TARGET=34 ABI=arm64-v8a   CLANG=aarch64-linux-android26 ;;
+  arm64) GOTARGET=android/arm64 API=25 MIN=25 TARGET=34 ABI=arm64-v8a   CLANG=aarch64-linux-android25 ;;
 esac
 REPO_ROOT="${REPO_ROOT:-$(cd "$here/.." && pwd)}"
 FSTTM="$REPO_ROOT/fsttm-live" NINA="$REPO_ROOT/nina-live" KIOSK="$REPO_ROOT/nina-kiosk"
