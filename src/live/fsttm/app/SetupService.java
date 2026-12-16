@@ -82,6 +82,13 @@ public class SetupService extends Service {
         return START_NOT_STICKY;
     }
 
+    // onTimeout: Android 15 and later give a data-sync service of an app of target 35+ (the play builds) six hours a
+    // day; at their end it stops, or Android ends the app
+    public void onTimeout(int startId, int type) {
+        Log.w(TAG, "setup service: Android's time for it is up: stopped");
+        stopSelf();
+    }
+
     @Override public void onDestroy() {
         if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE); else stopForeground(true);
         Log.i(TAG, "setup: no longer kept running");

@@ -204,6 +204,15 @@ public class MainActivity extends Activity implements Speaker, Device {
         box.addView(sightText, new android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP | android.view.Gravity.START));
         setContentView(box);
+        // Android 15 and later draw an app of target 35+ under the system bars (edge to edge, no opting out at 36: the
+        // play builds): her page kept clear of the bars and the camera's cut-out, as before, by padding its box by them
+        if (android.os.Build.VERSION.SDK_INT >= 35) box.setOnApplyWindowInsetsListener(new android.view.View.OnApplyWindowInsetsListener() {
+            public android.view.WindowInsets onApplyWindowInsets(android.view.View v, android.view.WindowInsets in) {
+                android.graphics.Insets b = in.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+                v.setPadding(b.left, b.top, b.right, b.bottom);
+                return android.view.WindowInsets.CONSUMED;
+            }
+        });
         if (Sight.on(this) && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) Sight.set(this, true);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED // her tablet: over a swipe lock screen
                 | WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD);

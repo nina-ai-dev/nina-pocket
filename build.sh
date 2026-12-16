@@ -28,16 +28,18 @@
 # never a release; see below).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-variant=arm32 store=Open install= mode=gradle
+variant=arm32 store=Open install= mode=gradle aab=
 for a in "$@"; do
   case "$a" in
     arm32) variant=$a ;;
     arm64) variant=$a store=Play ;;
     arm64-open) variant=arm64 store=Open apk=arm64-open ;;
+    arm32-play) variant=arm32 store=Play apk=arm32-play ;;   # Google Play's arm32 (target 36: build.gradle)
+    --aab) aab=1 ;;   # Google Play's bundle as well: out/nina-pocket-<apk>.aab
     --install) install=1 ;;
     --legacy) mode=legacy ;;
     --prepare) mode=prepare ;;
-    *) echo "usage: ./build.sh [arm32|arm64|arm64-open] [--install] [--legacy] [--prepare]" >&2; exit 2 ;;
+    *) echo "usage: ./build.sh [arm32|arm32-play|arm64|arm64-open] [--aab] [--install] [--legacy] [--prepare]" >&2; exit 2 ;;
   esac
 done
 apk=${apk:-$variant}   # out/nina-pocket-<apk>.apk
@@ -58,6 +60,12 @@ if [ "$mode" = gradle ]; then
   if [ ! -x "${JAVA_HOME:-/nonexistent}/bin/java" ] && [ -x /opt/android-studio/jbr/bin/java ]; then export JAVA_HOME=/opt/android-studio/jbr; fi
   V=$(echo "${variant:0:1}" | tr a-z A-Z)${variant:1}
   (cd "$here" && ./gradlew --console=plain -q "assemble${V}${store}Release")   # → out/nina-pocket-<apk>.apk (ninaApk<Variant><Store>)
+  if [ -n "$aab" ]; then   # the same build's bundle, the prepared files reused
+    lc=$(echo "$store" | tr A-Z a-z)
+    (cd "$here" && ./gradlew --console=plain -q -Pnina.prepare=false "bundle${V}${store}Release")
+    cp "$here/build/outputs/bundle/${variant}${store}Release/nina-pocket-${variant}-${lc}-release.aab" "$here/out/nina-pocket-$apk.aab"
+    ls -la "$here/out/nina-pocket-$apk.aab"
+  fi
   # EMULATOR=1: never under a release's name
   if [ "${EMULATOR:-}" = 1 ]; then mv "$here/out/nina-pocket-$apk.apk" "$here/out/nina-pocket-$apk-emulator.apk"; apk=$apk-emulator; fi
   ls -la "$here/out/nina-pocket-$apk.apk"

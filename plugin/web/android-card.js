@@ -42,7 +42,8 @@ class NinaAndroidCard extends Base {
         <div class="row"><textarea class="repc" rows="3" style="flex:1" placeholder="what was wrong in her answer" aria-label="your concern"></textarea></div>
         <div class="note">This is what goes, nothing else: your words and the last turns of the conversation. No account, key or device is named.</div>
         <pre class="note repv" style="white-space:pre-wrap;max-height:40vh;overflow:auto;margin:4px 0"></pre>
-        <div class="row"><button class="repsend">Send with…</button><button class="ghost repgh">As a GitHub issue</button><button class="ghost repx">Close</button></div>
+        <div class="row"><button class="repsend">Send by email…</button><button class="ghost repgh">Or as a public GitHub issue</button><button class="ghost repx">Close</button></div>
+        <div class="note">A GitHub issue is public: anyone can read the conversation in it. Email goes only to the app's makers.</div>
         <div class="note repmsg"></div></div>`;
     const q = (s) => this.root.querySelector(s);
     q(".up").addEventListener("click", async () => {
@@ -136,6 +137,7 @@ class NinaAndroidCard extends Base {
     q(".repgh").addEventListener("click", async () => {
       await draw();
       const { issueURL } = await report;
+      if (!confirm("A GitHub issue is public: anyone will be able to read your words and these turns of the conversation. Open it?")) return;
       const u = issueURL(q(".repv").textContent);
       if (app?.open) app.open(u); else window.open(u, "_blank");
       q(".repmsg").textContent = "GitHub opens with the report filled in: read it there and press Submit (a GitHub account is needed)";
