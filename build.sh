@@ -66,6 +66,8 @@ if [ "$mode" = gradle ]; then
     cp "$here/build/outputs/bundle/${variant}${store}Release/nina-pocket-${variant}-${lc}-release.aab" "$here/out/nina-pocket-$apk.aab"
     ls -la "$here/out/nina-pocket-$apk.aab"
   fi
+  # a Play build: the classes Google Play services' code in her process needs, in its dex (scripts/dex-check.sh)
+  if [ "$store" = Play ]; then bash "$here/scripts/dex-check.sh" "$here/out/nina-pocket-$apk.apk" || exit 1; fi
   # EMULATOR=1: never under a release's name
   if [ "${EMULATOR:-}" = 1 ]; then mv "$here/out/nina-pocket-$apk.apk" "$here/out/nina-pocket-$apk-emulator.apk"; apk=$apk-emulator; fi
   ls -la "$here/out/nina-pocket-$apk.apk"
