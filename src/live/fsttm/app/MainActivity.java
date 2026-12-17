@@ -31,7 +31,7 @@ public class MainActivity extends Activity implements Speaker, Device {
     static final String TAG = "fsttm";
     static final int RATE = 16000;
     static final int VOICE_RATE = 24000;
-    WebView web;
+    volatile WebView web; // read by the panel wait (openWhenUp)
     volatile boolean listening;
     Thread mic;
     AudioTrack voice; // her speech, streamed
@@ -183,6 +183,14 @@ public class MainActivity extends Activity implements Speaker, Device {
         radioTrial(getIntent());
         web.addJavascriptInterface(new NinaApp(), "NinaApp");
         web.setWebViewClient(new WebViewClient() {
+            // her panel not taking the page (it went down, or is not up yet): her own "starting" screen, and the page
+            // again once it listens, with no touch (nina-controller, 2026-12-17: Chrome's error stayed)
+            @Override public void onReceivedError(WebView view, android.webkit.WebResourceRequest req, android.webkit.WebResourceError err) {
+                String u = req.getUrl().toString();
+                if (!req.isForMainFrame() || panelUrl == null || !u.startsWith(origin(panelUrl))) return;
+                Log.w(TAG, "her page did not load (" + err.getErrorCode() + " " + err.getDescription() + "): waiting for her panel");
+                openWhenUp(u);
+            }
             @Override public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
                 Log.w(TAG, "the WebView's renderer is gone: a new WebView");
                 runOnUiThread(new Runnable() { public void run() { recreate(); }});
@@ -261,9 +269,9 @@ public class MainActivity extends Activity implements Speaker, Device {
             if (web == null) return; // this Activity is over
             String s = Mobile.status();
             if ("running".equals(s)) {
-                String p = Mobile.panel();
-                web.loadUrl(p);
-                watchDND(p);
+                final String p = Mobile.panel();
+                panelUrl = p;
+                openWhenUp(p); // "running" comes before her panel listens at a first start (her world built first)
                 otherTick.removeCallbacks(otherPoll); otherTick.postDelayed(otherPoll, 3000); // another app's sound, told to her
                 Near.start(MainActivity.this); // paired with a place: its service (arm64 builds)
                 if (p.contains("/setup.html")) askNotifications(); // her setup's "Nina is setting up" (Android 13+)
@@ -273,6 +281,34 @@ public class MainActivity extends Activity implements Speaker, Device {
                         + "<p>Close the app and open it again; if it says the same, reinstall it.</p></body>", "text/html", "utf-8", null);
             } else h.postDelayed(this, 300);
         }});
+    }
+
+    String panelUrl; // her panel's page, once she runs
+    volatile int opening; // the wait going on for her panel (a newer one replaces it)
+
+    static String origin(String url) {
+        int at = url.indexOf('/', url.indexOf("://") + 3);
+        return at < 0 ? url : url.substring(0, at);
+    }
+
+    // openWhenUp: her page at url once her panel takes connections (PanelWait), her own "Starting Nina…" meanwhile; her
+    // do-not-disturb told to it then. Waits as long as this activity lives.
+    void openWhenUp(final String url) {
+        final int mine = ++opening;
+        new Thread(new Runnable() { public void run() { // a connection is not made on her main thread
+            if (!PanelWait.listens(origin(url), 200)) runOnUiThread(new Runnable() { public void run() {
+                if (web != null && mine == opening) web.loadData("<body style='background:#14100e;color:#e9ddd3;font:18px sans-serif;display:flex;align-items:center;justify-content:center;height:90vh'>Starting Nina…</body>", "text/html", "utf-8");
+            }});
+            final boolean up = PanelWait.until(origin(url), 300, Integer.MAX_VALUE, new PanelWait.Alive() {
+                public boolean now() { return web != null && mine == opening && !isDestroyed(); }
+            });
+            runOnUiThread(new Runnable() { public void run() {
+                if (!up || web == null || mine != opening) return;
+                Log.i(TAG, "her panel listens: her page");
+                web.loadUrl(url);
+                watchDND(url);
+            }});
+        }}, "panel-wait").start();
     }
 
     // The phone's own do-not-disturb is one of her sources of quiet (the maintainer, 2026-12-07; nina-live
