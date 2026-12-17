@@ -100,6 +100,13 @@ public class MainActivity extends Activity implements Speaker, Device {
         @JavascriptInterface public void nearScan() { runOnUiThread(new Runnable() { public void run() { Near.scan(MainActivity.this); }}); }
         @JavascriptInterface public void nearUnpair(String place) { Near.unpair(MainActivity.this, place); }
         @JavascriptInterface public String sight() { return Sight.status(MainActivity.this); } // who is in front (Sight)
+        // who: the name her start screen shows (Waking); keepWho: her panel telling who is here now (a persona's name
+        // as said), kept for her next start
+        @JavascriptInterface public String who() { return Waking.who(prefs.getString(Waking.KEY, null)); }
+        @JavascriptInterface public void keepWho(String said) {
+            String n = Waking.name(said);
+            if (n != null && !n.equals(prefs.getString(Waking.KEY, null))) prefs.edit().putString(Waking.KEY, n).apply();
+        }
         @JavascriptInterface public boolean get(String name) {
             if ("sight".equals(name)) return Sight.on(MainActivity.this);
             if ("sight_show".equals(name)) return Sight.shown(MainActivity.this);
@@ -192,6 +199,9 @@ public class MainActivity extends Activity implements Speaker, Device {
                 Log.w(TAG, "her page did not load (" + err.getErrorCode() + " " + err.getDescription() + "): waiting for her panel");
                 openWhenUp(u);
             }
+            @Override public void onPageCommitVisible(WebView view, String url) {
+                if (waking != null) { waking.setVisibility(android.view.View.GONE); waking = null; } // her page paints now
+            }
             @Override public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
                 Log.w(TAG, "the WebView's renderer is gone: a new WebView");
                 runOnUiThread(new Runnable() { public void run() { recreate(); }});
@@ -208,6 +218,16 @@ public class MainActivity extends Activity implements Speaker, Device {
         // her page, and over it Sight's numbers when they are asked for (her Android card: for tuning on the device)
         android.widget.FrameLayout box = new android.widget.FrameLayout(this);
         box.addView(web);
+        // her start screen from the first frame (nina-controller, 2026-12-18: ~6 s of nothing on an AVD): a native
+        // line over the WebView, which paints its first page only later; gone once the WebView shows a page
+        waking = new android.widget.TextView(this);
+        waking.setText(Waking.text(prefs.getString(Waking.KEY, null)));
+        waking.setTextSize(18);
+        waking.setTextColor(0xffe9ddd3);
+        waking.setBackgroundColor(0xff14100e);
+        waking.setGravity(android.view.Gravity.CENTER);
+        box.addView(waking, new android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT));
         sightText = new android.widget.TextView(this);
         sightText.setTextSize(12);
         sightText.setTextColor(0xffe9ddd3);
@@ -244,9 +264,11 @@ public class MainActivity extends Activity implements Speaker, Device {
                 .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build(),
                 Math.max(vmin * 2, VOICE_RATE / 5), AudioTrack.MODE_STREAM, AudioManager.AUDIO_SESSION_ID_GENERATE);
         voice.play();
-        Mobile.setDevice(this);
-        web.loadData("<body style='background:#14100e;color:#e9ddd3;font:18px sans-serif;display:flex;align-items:center;justify-content:center;height:90vh'>Preparing Nina…</body>", "text/html", "utf-8");
+        web.loadData(Waking.html(prefs.getString(Waking.KEY, null)), "text/html", "utf-8");
         new Thread(new Runnable() { public void run() {
+            // her Go side's first use loads its library and starts its runtime (seconds under an emulator's ARM
+            // translation): here, not on her main thread, so her start screen is drawn meanwhile
+            Mobile.setDevice(MainActivity.this);
             installAssets(); // her files from the APK, on the first start and after an update
             runOnUiThread(new Runnable() { public void run() { startGo(); }});
         }}, "assets").start();
@@ -285,6 +307,7 @@ public class MainActivity extends Activity implements Speaker, Device {
     }
 
     String panelUrl; // her panel's page, once she runs
+    android.widget.TextView waking; // her start screen's line over the WebView until it paints (Waking)
     volatile int opening; // the wait going on for her panel (a newer one replaces it)
 
     static String origin(String url) {
@@ -298,7 +321,7 @@ public class MainActivity extends Activity implements Speaker, Device {
         final int mine = ++opening;
         new Thread(new Runnable() { public void run() { // a connection is not made on her main thread
             if (!PanelWait.answers(origin(url), 500)) runOnUiThread(new Runnable() { public void run() {
-                if (web != null && mine == opening) web.loadData("<body style='background:#14100e;color:#e9ddd3;font:18px sans-serif;display:flex;align-items:center;justify-content:center;height:90vh'>Starting Nina…</body>", "text/html", "utf-8");
+                if (web != null && mine == opening) web.loadData(Waking.html(prefs.getString(Waking.KEY, null)), "text/html", "utf-8");
             }});
             final boolean up = PanelWait.until(origin(url), 300, Integer.MAX_VALUE, new PanelWait.Alive() {
                 public boolean now() { return web != null && mine == opening && !isDestroyed(); }
@@ -664,7 +687,7 @@ public class MainActivity extends Activity implements Speaker, Device {
     void stopMic() {
         Thread t = mic;
         micToken = null;
-        if (listening) { listening = false; Mobile.listen(false); }
+        if (listening) { listening = false; goListen(false); }
         if (t != null && t != Thread.currentThread()) { try { t.join(400); } catch (InterruptedException ignored) { } }
         mic = null;
     }
@@ -710,6 +733,11 @@ public class MainActivity extends Activity implements Speaker, Device {
         } catch (Exception e) { Log.w(TAG, "audio focus", e); }
     }
 
+    // goListen: her Go side told the mic is on or off, in order, off her main thread (its first use loads her library:
+    // onResume's mic came before her start screen's first frame)
+    static final java.util.concurrent.ExecutorService GO = java.util.concurrent.Executors.newSingleThreadExecutor();
+    static void goListen(final boolean on) { GO.execute(new Runnable() { public void run() { Mobile.listen(on); }}); }
+
     boolean cancelMic; // the plain mic with the echo canceller (another app's sound)
     void runMic(final boolean plain) {
         final boolean cancel = cancelMic;
@@ -717,7 +745,7 @@ public class MainActivity extends Activity implements Speaker, Device {
         micToken = token;
         plainMic = plain;
         listening = true;
-        Mobile.listen(true);
+        goListen(true);
         mic = new Thread(new Runnable() { public void run() {
             int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
             // VOICE_COMMUNICATION: the platform's echo cancelling and noise suppression
@@ -887,14 +915,14 @@ public class MainActivity extends Activity implements Speaker, Device {
                     Intent i = new Intent(AlarmClock.ACTION_SET_ALARM)
                             .putExtra(AlarmClock.EXTRA_HOUR, a.getInt("hour"))
                             .putExtra(AlarmClock.EXTRA_MINUTES, a.getInt("minute"))
-                            .putExtra(AlarmClock.EXTRA_MESSAGE, a.optString("label", "Nina"))
+                            .putExtra(AlarmClock.EXTRA_MESSAGE, a.optString("label", Waking.who(prefs.getString(Waking.KEY, null))) /* who set it: the persona here (Waking) */)
                             .putExtra(AlarmClock.EXTRA_SKIP_UI, true);
                     return launch(i, "alarm set");
                 }
                 case "timer.set": {
                     Intent i = new Intent(AlarmClock.ACTION_SET_TIMER)
                             .putExtra(AlarmClock.EXTRA_LENGTH, a.getInt("seconds"))
-                            .putExtra(AlarmClock.EXTRA_MESSAGE, a.optString("label", "Nina"))
+                            .putExtra(AlarmClock.EXTRA_MESSAGE, a.optString("label", Waking.who(prefs.getString(Waking.KEY, null))) /* who set it: the persona here (Waking) */)
                             .putExtra(AlarmClock.EXTRA_SKIP_UI, true);
                     return launch(i, "timer set");
                 }

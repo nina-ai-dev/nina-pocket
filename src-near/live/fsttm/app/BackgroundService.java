@@ -98,7 +98,7 @@ public class BackgroundService extends Service {
         Notes.line("near", what.isEmpty() ? null : what); // the shared notification's line (Notes; OnlineService has its own)
         if (text == null) return Notes.shared(this, CHANNEL, back());
         String others = Notes.text("\n"); // what she said, and below it the roles running
-        return Notes.builder(this, CHANNEL).setContentTitle("Nina said").setContentText(text)
+        return Notes.builder(this, CHANNEL).setContentTitle(Waking.who(getSharedPreferences("switches", MODE_PRIVATE).getString(Waking.KEY, null)) + " said") /* who spoke: the persona here (Waking) */.setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(others.isEmpty() ? text : text + "\n\n" + others))
                 .setContentIntent(back()).build();
     }

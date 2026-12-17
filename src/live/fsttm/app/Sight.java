@@ -145,7 +145,8 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop = PendingIntent.getService(this, 1, new Intent(this, Sight.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
-        return b.setContentTitle("Nina watches for movement").setContentText("front camera, numbers only: no picture is kept or sent")
+        return b.setContentTitle(Waking.who(getSharedPreferences("switches", MODE_PRIVATE).getString(Waking.KEY, null)) + " watches for movement") // who is here (Waking)
+                       .setContentText("front camera, numbers only: no picture is kept or sent")
                 .setContentIntent(open).addAction(new Notification.Action.Builder(0, "Stop", stop).build()).build();
     }
 
