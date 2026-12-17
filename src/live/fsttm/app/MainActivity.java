@@ -760,12 +760,53 @@ public class MainActivity extends Activity implements Speaker, Device {
     }
 
     /** callMode: while the mic is on, the device in a call's mode with its speaker, so its echo canceller works on her voice. */
+    // callMode: the device in a call's mode while her call's mic listens, its sound (her voice, the mic) on the headset
+    // that is there, the speaker only with none (Route; nina-controller, 2026-12-17: the Pixel spoke on its speaker
+    // with two Bluetooth headsets connected); followed as devices come and go (watchDevices). Android 12+: its
+    // communication device chosen; before: the speakerphone only without a headset (a Bluetooth headset's call
+    // sound is not started there).
+    volatile boolean callOn;
     void callMode(boolean on) {
+        callOn = on;
         try {
             AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
             am.setMode(on ? AudioManager.MODE_IN_COMMUNICATION : AudioManager.MODE_NORMAL);
-            am.setSpeakerphoneOn(on);
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                if (on) route(am); else am.clearCommunicationDevice();
+            } else am.setSpeakerphoneOn(on && Route.speakerphone(headset()));
+            watchDevices(am);
         } catch (Exception e) { Log.w(TAG, "call mode", e); }
+    }
+
+    @android.annotation.TargetApi(31)
+    void route(AudioManager am) {
+        java.util.List<android.media.AudioDeviceInfo> ds = am.getAvailableCommunicationDevices();
+        int[] types = new int[ds.size()];
+        for (int i = 0; i < types.length; i++) types[i] = ds.get(i).getType();
+        int i = Route.pick(types);
+        if (i < 0) { am.clearCommunicationDevice(); Log.i(TAG, "sound: her call, no device of hers to choose"); return; }
+        android.media.AudioDeviceInfo d = ds.get(i);
+        boolean ok = am.setCommunicationDevice(d);
+        Log.i(TAG, "sound: her call on " + d.getProductName() + " (type " + d.getType() + ")" + (ok ? "" : ", refused"));
+    }
+
+    android.media.AudioDeviceCallback devices;
+    void watchDevices(final AudioManager am) {
+        if (devices != null || android.os.Build.VERSION.SDK_INT < 23) return;
+        devices = new android.media.AudioDeviceCallback() {
+            @Override public void onAudioDevicesAdded(android.media.AudioDeviceInfo[] added) { changed(); }
+            @Override public void onAudioDevicesRemoved(android.media.AudioDeviceInfo[] removed) { changed(); }
+            void changed() { // a headset put on or taken off, mid-answer too: her call's sound follows, and her mic's mode
+                try {
+                    if (callOn) {
+                        if (android.os.Build.VERSION.SDK_INT >= 31) route(am);
+                        else am.setSpeakerphoneOn(Route.speakerphone(headset()));
+                    }
+                    if (micOn && web != null) startMic();
+                } catch (Exception e) { Log.w(TAG, "sound: devices changed", e); }
+            }
+        };
+        am.registerAudioDeviceCallback(devices, new android.os.Handler(getMainLooper()));
     }
 
     /** Speaker: Go's PCM (s16le mono, 16 kHz) to an AudioTrack. */
@@ -1152,6 +1193,10 @@ public class MainActivity extends Activity implements Speaker, Device {
     }
 
     @Override protected void onDestroy() {
+        if (devices != null) { // her call's routing followed no more by this activity
+            try { ((AudioManager) getSystemService(AUDIO_SERVICE)).unregisterAudioDeviceCallback(devices); } catch (Exception ignored) { }
+            devices = null;
+        }
         if (tts != null) { tts.stop(); tts.shutdown(); tts = null; ttsReady = false; }
         // the Activity only: Nina (the Go side) runs as long as the process; a new Activity finds her
         // running and opens her screen (each new one had started her again, the old WebViews kept)
