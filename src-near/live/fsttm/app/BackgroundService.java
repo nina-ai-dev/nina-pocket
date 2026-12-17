@@ -39,6 +39,7 @@ import javax.crypto.spec.SecretKeySpec;
 // events: reply_done). The same events tell it whether she is awake and whether her wake word is in use.
 public class BackgroundService extends Service {
     static final String TAG = "fsttm", CHANNEL = "near";
+    static final ForegroundStart starts = new ForegroundStart(); // Near.start's starts and stops (never a stop before startForeground)
     static final int ID = Notes.SHARED; // shared with OnlineService: a line each (Notes)
     static final ParcelUuid UUID = ParcelUuid.fromString("2d07c32c-f665-4345-aae8-1494b8abeaf2");
     static final long WINDOW = 300;
@@ -115,7 +116,10 @@ public class BackgroundService extends Service {
         boolean mic = intent != null ? intent.getBooleanExtra("mic", false)
                 : (Near.heard || bg && Near.listen(this)) && checkSelfPermission("android.permission.RECORD_AUDIO") == android.content.pm.PackageManager.PERMISSION_GRANTED;
         boolean ble = intent != null ? intent.getBooleanExtra("ble", false) : !places.isEmpty() && Near.permitted(this);
-        if (!mic && !ble) { stopSelf(); return START_NOT_STICKY; } // only a restart by Android (startService) comes here
+        // asked for in the foreground (an intent: Near.start's startForegroundService), it goes there first, always,
+        // even when it then stops: a stop before startForeground ends the app (ForegroundStart; the first start,
+        // 2026-12-17). Restarted by Android (no intent: a plain start), with nothing to do it only stops.
+        if (intent == null && !mic && !ble) { stopSelf(); return START_NOT_STICKY; }
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         Notes.channel(this, CHANNEL, "Nina in the background, and her words", null);
         try {
@@ -123,7 +127,13 @@ public class BackgroundService extends Service {
             if (Build.VERSION.SDK_INT >= 30) startForeground(ID, note(null), type);
             else if (Build.VERSION.SDK_INT >= 29) startForeground(ID, note(null), ble ? ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE : 0); // microphone: a type of Android 11+
             else startForeground(ID, note(null));
-        } catch (Exception e) { Log.w(TAG, "background: startForeground: " + e); stopSelf(); return START_NOT_STICKY; }
+        } catch (Exception e) {
+            Log.w(TAG, "background: startForeground: " + e);
+            if (intent != null) starts.foreground();
+            stopSelf(); return START_NOT_STICKY;
+        }
+        boolean on = intent == null || starts.foreground(); // a stop asked for while this start waited: it stops now
+        if (!on || !mic && !ble) { Log.i(TAG, "background: off, after its start"); stopSelf(); return START_NOT_STICKY; }
         running = true;
         Log.i(TAG, "background: on" + (mic ? ", listening" : "") + (ble ? ", the owner's phone at " + places : ""));
         if (ble) advertise(); else { h.removeCallbacks(turn); try { BluetoothAdapter a = Near.adapter(this); stopAds(a == null ? null : a.getBluetoothLeAdvertiser()); } catch (Exception ignored) { ads.clear(); } said = null; }
