@@ -182,6 +182,7 @@ public class MainActivity extends Activity implements Speaker, Device {
         voiceOn = prefs.getBoolean("voice", true);
         radioTrial(getIntent());
         web.addJavascriptInterface(new NinaApp(), "NinaApp");
+        web.setBackgroundColor(0xff14100e); // her dark, not the WebView's white, while a page loads (160: 3-8 s of white)
         web.setWebViewClient(new WebViewClient() {
             // her panel not taking the page (it went down, or is not up yet): her own "starting" screen, and the page
             // again once it listens, with no touch (nina-controller, 2026-12-17: Chrome's error stayed)
@@ -296,7 +297,7 @@ public class MainActivity extends Activity implements Speaker, Device {
     void openWhenUp(final String url) {
         final int mine = ++opening;
         new Thread(new Runnable() { public void run() { // a connection is not made on her main thread
-            if (!PanelWait.listens(origin(url), 200)) runOnUiThread(new Runnable() { public void run() {
+            if (!PanelWait.answers(origin(url), 500)) runOnUiThread(new Runnable() { public void run() {
                 if (web != null && mine == opening) web.loadData("<body style='background:#14100e;color:#e9ddd3;font:18px sans-serif;display:flex;align-items:center;justify-content:center;height:90vh'>Starting Nina…</body>", "text/html", "utf-8");
             }});
             final boolean up = PanelWait.until(origin(url), 300, Integer.MAX_VALUE, new PanelWait.Alive() {
