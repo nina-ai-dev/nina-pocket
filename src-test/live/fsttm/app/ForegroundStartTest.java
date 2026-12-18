@@ -36,6 +36,14 @@ public class ForegroundStartTest {
         check(!e.foreground(), "the second startForeground: nothing wanted, it stops itself");
         check(e.want(false) == ForegroundStart.Act.STOP, "then nothing waits: a stop is a stop");
 
+        // what it runs for (the user's Pixel, 2026-12-18: background on, listening off, no place: frozen behind)
+        check(ForegroundStart.types(false, false, true) == ForegroundStart.SPECIAL, "background on, no mic, no place: it runs (specialUse)");
+        check(ForegroundStart.types(true, false, true) == (ForegroundStart.MIC | ForegroundStart.SPECIAL), "background on, listening: mic and specialUse");
+        check(ForegroundStart.types(false, true, true) == (ForegroundStart.DEVICE | ForegroundStart.SPECIAL), "background on, a place paired: connectedDevice and specialUse");
+        check(ForegroundStart.types(true, false, false) == ForegroundStart.MIC, "her mic heard in front, background off: the mic alone");
+        check(ForegroundStart.types(false, true, false) == ForegroundStart.DEVICE, "a place paired: connectedDevice");
+        check(ForegroundStart.types(false, false, false) == 0, "CONTROL: nothing asked for: it does not run");
+
         System.out.println(failed == 0 ? "all passed" : failed + " failed");
         if (failed > 0) System.exit(1);
     }

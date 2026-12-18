@@ -138,15 +138,22 @@ final class Near {
             boolean bg = background(app);
             boolean mic = (heard || bg && listen(app)) && app.checkSelfPermission("android.permission.RECORD_AUDIO") == PackageManager.PERMISSION_GRANTED;
             boolean ble = bg && !places(app).isEmpty() && permitted(app);
+            int types = ForegroundStart.types(mic, ble, bg); // background on: kept running whatever else it does
+            // running already: its types changed in place, never a new start (Android 12+ refuses one from behind: her
+            // screen gone, the mic's start was refused and the service with it)
+            BackgroundService run = BackgroundService.self;
+            if (types != 0 && run != null && !BackgroundService.starts.pending()) { BackgroundService.starts.want(true); BackgroundService.starts.foreground(); run.retype(mic, ble, bg); return; }
             // never a stop while a start waits on its startForeground (ForegroundStart: the first start, 2026-12-17)
-            ForegroundStart.Act act = BackgroundService.starts.want(mic || ble);
+            ForegroundStart.Act act = BackgroundService.starts.want(types != 0);
             if (act == ForegroundStart.Act.HOLD) { Log.i(TAG, "background: off, after its start"); return; }
             if (act == ForegroundStart.Act.STOP) { app.stopService(new Intent(app, BackgroundService.class)); return; }
-            Intent i = new Intent(app, BackgroundService.class).putExtra("mic", mic).putExtra("ble", ble);
+            Intent i = new Intent(app, BackgroundService.class).putExtra("mic", mic).putExtra("ble", ble).putExtra("keep", bg);
             try {
                 if (Build.VERSION.SDK_INT >= 26) app.startForegroundService(i); else app.startService(i);
             } catch (Exception e) { BackgroundService.starts.foreground(); throw e; } // not started: nothing waits on it
-        } catch (Exception e) { Log.w(TAG, "background: the service: " + e); } // Android 12+: not from behind; at her next opening
+        } catch (Exception e) { // Android 12+: not from behind; at her next opening. Said, since she may freeze behind now
+            Log.w(TAG, "background: the service not started" + (background(app) ? " (running in the background asked for: she may be frozen behind other apps until she is opened)" : "") + ": " + e);
+        }
     }
 
     /** scan: the place's QR read by the build's scanner (QRScan: Google's in the Play build, the phone's scanner app in

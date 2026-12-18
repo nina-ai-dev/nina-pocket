@@ -32,4 +32,14 @@ final class ForegroundStart {
     }
 
     synchronized boolean pending() { return pending > 0; }
+
+    /** What the service runs for, as Android's foreground types (MIC: microphone; DEVICE: connectedDevice; SPECIAL:
+     *  specialUse): her mic heard or listening in the background; a place's advertisement over Bluetooth (ble); and
+     *  running in the background asked for (keep): "keeps the companion reachable from the person's other screens and
+     *  messages while it runs in the background" (the user's words, the manifest's and Play's declaration, 2026-12-18),
+     *  her process never cached and frozen behind another app (the user's Pixel, 2026-12-18: background on, listening
+     *  off, no place paired, so nothing ran: frozen within the hour, her panel silent until she was opened). 0:
+     *  nothing, the service off. */
+    static final int MIC = 1, DEVICE = 2, SPECIAL = 4;
+    static int types(boolean mic, boolean ble, boolean keep) { return (mic ? MIC : 0) | (ble ? DEVICE : 0) | (keep ? SPECIAL : 0); }
 }

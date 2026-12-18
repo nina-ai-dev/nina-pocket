@@ -8,8 +8,13 @@
   <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE"/>
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
   <uses-feature android:name="android.hardware.bluetooth_le" android:required="false"/>
   <application>
-    <service android:name="live.fsttm.app.BackgroundService" android:exported="false" android:foregroundServiceType="microphone|connectedDevice"/>
+    <!-- specialUse: running in the background (the user, 2026-12-18); its words are Play Console's declaration too -->
+    <service android:name="live.fsttm.app.BackgroundService" android:exported="false" android:foregroundServiceType="microphone|connectedDevice|specialUse">
+      <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="keeps the companion reachable from the person's other screens and messages while it runs in the background"/>
+    </service>
   </application>
 </manifest>
