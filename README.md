@@ -27,6 +27,13 @@ move between a Play copy and a GitHub or F-Droid copy by updating: uninstall the
 conversation on the phone go with it) and install the other. On Play: arm64 phones get 0.1.N-arm64, older 32-bit
 phones 0.1.N-arm32; both target Android 16 (API 36). The Fire 7's own build (GitHub, arm32 open) is unchanged.
 
+**Play version codes.** Both Play builds are the one package `live.nina.pocket`, so each upload needs a version code
+of its own, never used before by either. Play gives a phone the highest version code it can run, and arm64 phones
+that also run 32-bit code can run the arm32 build: so arm32 always takes the lower code of a fresh pair, `arm32 N`
+with `arm64 N+1` (`VERSION_CODE=N ./build.sh arm32-play --aab`, `VERSION_CODE=N+1 ./build.sh arm64 --aab`), and
+never a code above an arm64 one already on Play. A release of arm64 alone takes the next unused code. (The
+controller, 2026-12-18.)
+
 Releases are on [GitHub Releases](https://github.com/nina-ai-dev/nina-pocket/releases), both variants signed with
 the release key (certificate SHA-256 `08:E8:F0:80:82:08:E8:90:2C:F4:D1:44:DF:01:C0:43:C7:7F:55:B8:91:ED:76:3C:D5:2B:96:36:44:CD:2F:A2`).
 The package `live.nina.pocket` is registered for Android developer verification under a limited-distribution
