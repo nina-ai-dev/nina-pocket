@@ -679,7 +679,10 @@ public class MainActivity extends Activity implements Speaker, Device {
         // her mic on, her screen hers: the service that keeps it heard with the screen off (Near.heard: arm64, Android 9+)
         Near.heard(this, micOn && hers && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED);
         if (!micOn || (!hers && !Near.listening(this))) { stopMic(); return; }
-        boolean plain = hers ? false : !herAwake || headset();
+        // in front: the call's mic; asleep with prefs.mic_front "plain", the plain one until she wakes, as behind (an A/B,
+        // nina-controller 2026-12-18: the call-mode mic loses a bare name's start after quiet)
+        boolean plain = hers ? plainFront && !herAwake : !herAwake || headset();
+        readMicFront();
         // behind, asleep, while another app plays (a book): the echo-cancelling source without the call's mode, so that
         // her name is heard over the phone's own speaker and the book sounds as it did
         boolean cancel = plain && otherOn && !headset();
@@ -687,6 +690,20 @@ public class MainActivity extends Activity implements Speaker, Device {
         stopMic();
         cancelMic = cancel;
         runMic(plain);
+    }
+
+    volatile boolean plainFront; // prefs.mic_front "plain", as her Go side said it last
+    /** readMicFront: prefs.mic_front from her Go side, off the main thread (its first use loads her library); a change
+     *  makes the mic again. */
+    void readMicFront() {
+        GO.execute(new Runnable() { public void run() {
+            boolean now;
+            try { now = "plain".equals(Mobile.micFront()); } catch (Throwable older) { return; } // a library without it
+            if (now == plainFront) return;
+            plainFront = now;
+            Log.i(TAG, "mic: in front while asleep, " + (now ? "plain (prefs.mic_front)" : "the call's"));
+            runOnUiThread(new Runnable() { public void run() { startMic(); }});
+        }});
     }
 
     void stopMic() {

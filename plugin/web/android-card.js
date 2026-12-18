@@ -23,7 +23,7 @@ class NinaAndroidCard extends Base {
         <div class="row"><label>In the background</label><input type="checkbox" class="nbg" aria-label="running in the background"></div>
         <div class="note">She keeps going behind other apps (a notification stays): her words come as notifications, and this phone stays the owner's at a paired place. Off, Android may suspend her until you open her.</div>
         <div class="row"><label>Listening</label><input type="checkbox" class="nls" aria-label="listening in the background"></div>
-        <div class="note">You can call her by her name while another app is in front (a book, music): it pauses while you talk.</div>
+        <div class="note lnote"></div>
         <div class="note nbgnote"></div>
         <div class="row"><label>The owner's phone</label></div>
         <div class="note">Paired with a place's Nina, this phone is its owner while it is near her: what anyone asks there is done without asking back.</div>
@@ -68,12 +68,17 @@ class NinaAndroidCard extends Base {
         b.addEventListener("click", () => { app.nearUnpair(p); drawNear("forgotten on this phone; remove it on her card at the place too"); });
         row.append(t, b); box.appendChild(row);
       }
+      callNote();
       q(".nbg").checked = !!n.background;
       q(".nls").checked = !!n.background && !!n.listen; q(".nls").disabled = !n.background;
       q(".nbgnote").textContent = !n.background || !n.listen ? "" : n.wake_word ? "On: a notification stays while she listens. Only her name wakes her; nothing else leaves the phone."
         : "Not listening yet: switch her wake word on (her settings, the Nina card) and restart her. Without it she would hear everything, so the microphone stays off behind other apps.";
       if (msg !== undefined) q(".nmsg").textContent = msg;
     };
+    // "Hey" before the name of whoever is here (the user, 2026-12-18: on a phone a bare name loses its start after
+    // quiet; "Hey NAME" wakes 3-4 of 4 where the bare name wakes 0-2); nina-who.js keeps the name (__ninaWho)
+    const callNote = () => { q(".lnote").textContent = `Say “Hey ${globalThis.__ninaWho || "Nina"}” while another app is in front (a book, music): it pauses while you talk.`; };
+    globalThis.addEventListener?.("nina-who", callNote);
     if (app?.near) {
       q(".nbg").addEventListener("change", () => { app.set("background", q(".nbg").checked); setTimeout(drawNear, 600); setTimeout(drawNear, 3000); });
       q(".nls").addEventListener("change", () => { app.set("listen", q(".nls").checked); setTimeout(drawNear, 600); setTimeout(drawNear, 3000); });
