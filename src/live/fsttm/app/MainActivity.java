@@ -264,7 +264,7 @@ public class MainActivity extends Activity implements Speaker, Device {
                 .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build(),
                 Math.max(vmin * 2, VOICE_RATE / 5), AudioTrack.MODE_STREAM, AudioManager.AUDIO_SESSION_ID_GENERATE);
         voice.play();
-        web.loadData(Waking.html(prefs.getString(Waking.KEY, null)), "text/html", "utf-8");
+        page(Waking.html(prefs.getString(Waking.KEY, null)));
         new Thread(new Runnable() { public void run() {
             // her Go side's first use loads its library and starts its runtime (seconds under an emulator's ARM
             // translation): here, not on her main thread, so her start screen is drawn meanwhile
@@ -282,7 +282,7 @@ public class MainActivity extends Activity implements Speaker, Device {
             Mobile.start(getFilesDir().getPath(), java.util.TimeZone.getDefault().getID(), this); // no page of its own
         } catch (Exception e) {
             Log.e(TAG, "start", e);
-            web.loadData("<h3>Go side did not start: " + e + "</h3>", "text/html", "utf-8");
+            page("<h3>Go side did not start: " + android.text.Html.escapeHtml(String.valueOf(e)) + "</h3>");
             return;
         }
         // her own pages only (PROTOTYPE s-5621d2ba; the maintainer, 2026-12-05): her setup's guide in her setup mode,
@@ -306,6 +306,11 @@ public class MainActivity extends Activity implements Speaker, Device {
         }});
     }
 
+    // page: one of her own pages in the WebView, its HTML as written. Not loadData: it takes its text as a URL, so the
+    // '#' of a colour began a fragment and the page ended there, empty (163 on an AVD, 2026-12-18: her start's pages
+    // were blank, 'Preparing Nina…' before them too)
+    void page(String html) { if (web != null) web.loadDataWithBaseURL(null, html, "text/html", "utf-8", null); }
+
     String panelUrl; // her panel's page, once she runs
     android.widget.TextView waking; // her start screen's line over the WebView until it paints (Waking)
     volatile int opening; // the wait going on for her panel (a newer one replaces it)
@@ -321,7 +326,7 @@ public class MainActivity extends Activity implements Speaker, Device {
         final int mine = ++opening;
         new Thread(new Runnable() { public void run() { // a connection is not made on her main thread
             if (!PanelWait.answers(origin(url), 500)) runOnUiThread(new Runnable() { public void run() {
-                if (web != null && mine == opening) web.loadData(Waking.html(prefs.getString(Waking.KEY, null)), "text/html", "utf-8");
+                if (web != null && mine == opening) page(Waking.html(prefs.getString(Waking.KEY, null)));
             }});
             final boolean up = PanelWait.until(origin(url), 300, Integer.MAX_VALUE, new PanelWait.Alive() {
                 public boolean now() { return web != null && mine == opening && !isDestroyed(); }
