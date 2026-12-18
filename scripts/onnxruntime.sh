@@ -4,6 +4,8 @@
 # version, so fsttm-live's onnxruntime_go binding is unchanged. build.sh takes it as ORT_SO.
 #
 #   scripts/onnxruntime.sh [OUT_DIR]     → OUT_DIR/libonnxruntime.so (default out/onnxruntime)
+#   ORT_CPUINFO=OFF ORT_WORK=DIR scripts/onnxruntime.sh OUT_DIR   → the emulator's (build.sh EMULATOR=1 ORT_SO=...): no
+#     cpuinfo, which the x86_64 emulator's ARM translation cannot run; its own ORT_WORK, so the release's build stays
 #
 # --no_telemetry: onnxruntime 1.32 builds Microsoft's telemetry client (1DS, cpp_client_telemetry) into native builds by
 # default; none here (her data stays on the device; F-Droid's policy too).
@@ -34,7 +36,7 @@ fi
   --android_sdk_path "$ANDROID_HOME" --android_ndk_path "$NDK" --android_abi arm64-v8a --android_api 26 \
   --build_shared_lib --no_telemetry --include_ops_by_config "$here/third_party/onnxruntime-ops.config" --disable_ml_ops \
   --skip_tests --parallel ${ORT_JOBS:-} --cmake_generator Ninja --skip_submodule_sync --update --build \
-  --cmake_extra_defines onnxruntime_BUILD_UNIT_TESTS=OFF \
+  --cmake_extra_defines onnxruntime_BUILD_UNIT_TESTS=OFF "onnxruntime_ENABLE_CPUINFO=${ORT_CPUINFO:-ON}" \
     "CMAKE_C_FLAGS=-ffile-prefix-map=$work=/ort" "CMAKE_CXX_FLAGS=-ffile-prefix-map=$work=/ort")   # reproducible: no path of this machine
 "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded \
   -o "$out/libonnxruntime.so" "$work/build/MinSizeRel/libonnxruntime.so"

@@ -163,9 +163,11 @@ JBIN="${JAVA_HOME:+$JAVA_HOME/bin:}"
 # the wake word (arm64 only; the user, 2026-11-30: no reason for it on older 32-bit devices): openWakeWord's models
 # and Microsoft's ONNX runtime for Android (the AAR from Maven Central, checked against its sha1; cached)
 rm -rf "$out/assets/models"
-# EMULATOR=1: none (onnxruntime's start, probing the processor, takes the emulator's ARM translation down with a
-# signal it cannot pass on; the app goes on without the wake word, as arm32)
-if [ "$variant" = arm64 ] && [ "${EMULATOR:-}" != 1 ]; then
+# EMULATOR=1: only with ORT_SO, a runtime built without cpuinfo (scripts/onnxruntime.sh with ORT_CPUINFO=OFF): Microsoft's,
+# probing the processor with cpuinfo at its start, takes the emulator's ARM translation down with a signal it cannot
+# pass on; without cpuinfo it asks Android (getauxval), which the translation answers as ARM. With no ORT_SO the
+# emulator's build has no wake word, as arm32 (the user, 2026-12-18: the lab must be able to run her wake word)
+if [ "$variant" = arm64 ] && { [ "${EMULATOR:-}" != 1 ] || [ -n "${ORT_SO:-}" ]; }; then
   ORT_V=1.32.0; ORT_SHA1=e66a7eab2d1ce3118eb0cfb75ef190c2f4a83024   # pinned (nina-lead's review): a replaced artifact fails
   ORT_AAR="$HOME/.cache/nina-pocket/onnxruntime-android-$ORT_V.aar"
   ORT_URL="https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/$ORT_V/onnxruntime-android-$ORT_V.aar"
