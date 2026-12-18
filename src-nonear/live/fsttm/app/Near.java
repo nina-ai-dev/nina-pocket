@@ -16,5 +16,7 @@ final class Near {
     static void background(Context c, boolean on) { }
     static void listen(Context c, boolean on) { }
     static boolean listening(Context c) { return false; }
+    /** wakeHeard: her wake word listens at this start (her panel's state; never in a build without the service). */
+    static boolean wakeHeard() { return false; }
     static void heard(Context c, boolean on) { } // Android 7: the mic of a screen gone off is not silenced
 }

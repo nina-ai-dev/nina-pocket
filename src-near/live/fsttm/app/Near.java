@@ -126,6 +126,8 @@ final class Near {
 
     /** listening: the mic may stay on with her screen not in front: both asked for, the service on, her wake word in use. */
     static boolean listening(Context c) { return background(c) && listen(c) && BackgroundService.running && BackgroundService.wakeWord; }
+    /** wakeHeard: her wake word listens at this start (her panel's state; never in a build without the service). */
+    static boolean wakeHeard() { return BackgroundService.running && BackgroundService.wakeWord; }
 
     /** start: the service on when running in the background is asked for, off when not; started
      *  again when what it does changed. */

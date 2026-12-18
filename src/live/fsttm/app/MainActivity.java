@@ -679,9 +679,11 @@ public class MainActivity extends Activity implements Speaker, Device {
         // her mic on, her screen hers: the service that keeps it heard with the screen off (Near.heard: arm64, Android 9+)
         Near.heard(this, micOn && hers && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED);
         if (!micOn || (!hers && !Near.listening(this))) { stopMic(); return; }
-        // in front: the call's mic; asleep with prefs.mic_front "plain", the plain one until she wakes, as behind (an A/B,
-        // nina-controller 2026-12-18: the call-mode mic loses a bare name's start after quiet)
-        boolean plain = hers ? plainFront && !herAwake : !herAwake || headset();
+        // in front: asleep, the plain mic, as behind; awake, the call's (its echo canceller for her voice). nina-controller,
+        // 2026-12-18, the Pixel: in front with the call's mic bare names scored 0.000, behind and locked with the plain
+        // one 8 of 8 at 0.99. prefs.mic_front "call": the call's always. She goes back to plain only once asleep, after
+        // her speech (herAwake: her panel's status)
+        boolean plain = hers ? plainFront && Near.wakeHeard() && !herAwake : !herAwake || headset(); // in front without her wake word: the call's
         readMicFront();
         // behind, asleep, while another app plays (a book): the echo-cancelling source without the call's mode, so that
         // her name is heard over the phone's own speaker and the book sounds as it did
@@ -692,16 +694,16 @@ public class MainActivity extends Activity implements Speaker, Device {
         runMic(plain);
     }
 
-    volatile boolean plainFront; // prefs.mic_front "plain", as her Go side said it last
+    volatile boolean plainFront = true; // the plain mic in front while asleep: prefs.mic_front not "call", as her Go side said it last
     /** readMicFront: prefs.mic_front from her Go side, off the main thread (its first use loads her library); a change
      *  makes the mic again. */
     void readMicFront() {
         GO.execute(new Runnable() { public void run() {
             boolean now;
-            try { now = "plain".equals(Mobile.micFront()); } catch (Throwable older) { return; } // a library without it
+            try { now = !"call".equals(Mobile.micFront()); } catch (Throwable older) { return; } // a library without it
             if (now == plainFront) return;
             plainFront = now;
-            Log.i(TAG, "mic: in front while asleep, " + (now ? "plain (prefs.mic_front)" : "the call's"));
+            Log.i(TAG, "mic: in front while asleep, " + (now ? "plain" : "the call's (prefs.mic_front call)"));
             runOnUiThread(new Runnable() { public void run() { startMic(); }});
         }});
     }
@@ -790,7 +792,7 @@ public class MainActivity extends Activity implements Speaker, Device {
                     if (ns != null) ns.setEnabled(true);
                 }
             } catch (Exception e) { Log.w(TAG, "echo canceller", e); }
-            Log.i(TAG, "mic: " + (plain ? cancel ? "plain, over another app's sound" : "plain" : "the call's") + ", echo canceller " + (aec != null && aec.getEnabled() ? "on" : "none") + ", noise suppressor " + (ns != null && ns.getEnabled() ? "on" : "none"));
+            Log.i(TAG, "mic: " + (plain ? cancel ? "plain, over another app's sound" : "plain" : "the call's") + (herAwake ? ", awake" : ", asleep") + ", echo canceller " + (aec != null && aec.getEnabled() ? "on" : "none") + ", noise suppressor " + (ns != null && ns.getEnabled() ? "on" : "none"));
             byte[] buf = new byte[RATE / 50 * 2]; // 20 ms
             try {
                 ar.startRecording();
