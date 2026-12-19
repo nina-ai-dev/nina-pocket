@@ -287,6 +287,7 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
      *  page is brought to the front only when the screen was off, never over an app someone is using. */
     void light(long now) {
         litAt = now;
+        if (!Lit.may(MainActivity.front, MainActivity.dark)) return; // behind another app or the screensaver: the device's (Lit)
         android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
         if (pm == null) return;
         boolean off = !pm.isInteractive();
