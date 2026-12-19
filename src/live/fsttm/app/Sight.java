@@ -55,6 +55,7 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
     long aboveSince = -1, belowSince = -1;
     float ema; final float[] hist = new float[64]; final long[] histAt = new long[64]; int hn;
     String told = "", toldAt = ""; int fps, fpsN; long fpsAt;
+    final Wave wave = new Wave(); // a hand waved at the camera: her name, as if said alone (beckon)
 
     static SharedPreferences prefs(Context c) { return c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
     static boolean on(Context c) { return prefs(c).getBoolean("on", false); }
@@ -215,6 +216,7 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
                 float share = m.frame(d);
                 if (phase.equals("learn") && !m.learning()) phase = "run";
                 if (phase.equals("run")) {
+                    if (!dark && wave.frame(share, m.uniform, now)) beckon(now);
                     if (m.uniform > UNIFORM) { Log.i(TAG, "sight: most of the picture changed one way: the light settles, the room is learned again"); settle(); }
                     else track(share, now);
                 }
@@ -283,11 +285,15 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
         android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
         if (pm == null) return;
         boolean off = !pm.isInteractive();
-        if (!off) return; // on already: the device's timeout runs from its last touch, as the person left it
+        // on already: kept on while someone is here, as a touch would (the user, 2026-12-19: "the screen dimming is still
+        // overrides the presence ... dimming and closing the screen, and then motion detection again ... So just blinking
+        // every 5 minutes. But if we ping screen based on the presence, that should give us better result"): a short
+        // lock released with ON_AFTER_RELEASE starts the device's timeout again, every LIT_EVERY; gone, it runs out
         @SuppressWarnings("deprecation")
         android.os.PowerManager.WakeLock w = pm.newWakeLock(android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK
-                | android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP | android.os.PowerManager.ON_AFTER_RELEASE, "nina:sight");
+                | (off ? android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP : 0) | android.os.PowerManager.ON_AFTER_RELEASE, "nina:sight");
         w.acquire(1000); // released by itself; ON_AFTER_RELEASE: the screen stays on for the device's timeout
+        if (!off) return;
         if (off) {
             try {
                 startActivity(new android.content.Intent(this, MainActivity.class)
@@ -295,6 +301,14 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
             } catch (Exception e) { Log.w(TAG, "sight: her page: " + e); }
         }
         Log.i(TAG, "sight: someone came: the screen " + (off ? "on, her page in front" : "kept on"));
+    }
+
+    /** beckon: a hand waved at the camera (Wave): the screen on, her page in front, and her panel told, as her name
+     *  said alone (fsttm-live Engine.Beckon: the radio stops, she answers and listens for the words). */
+    void beckon(long now) {
+        Log.i(TAG, "sight: a wave: she is beckoned");
+        light(now);
+        post("{\"action\":\"beckon\",\"arg\":\"\"}", "beckon");
     }
 
     String key() { return present + "," + near + "," + reach; }
@@ -311,6 +325,13 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
             body = new JSONObject().put("action", "presence").put("arg", new JSONObject().put("present", present).put("near", near)
                     .put("in_reach", reach).put("distance", dist).put("trend", trend).toString()).toString();
         } catch (Exception e) { return; }
+        post(body, k);
+    }
+
+    /** An action to her panel (/api/do), off this thread; what says it in the log. */
+    static void post(final String body, final String what) {
+        final String p = panel != null ? panel : MainActivity.dndPanel;
+        if (p == null) return;
         new Thread(new Runnable() { public void run() {
             try {
                 java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(p + "/api/do").openConnection();
@@ -320,7 +341,7 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
                 c.setDoOutput(true);
                 c.getOutputStream().write(body.getBytes("UTF-8"));
                 int code = c.getResponseCode();
-                Log.i(TAG, "sight: " + k + " told (" + code + ")");
+                Log.i(TAG, "sight: " + what + " told (" + code + ")");
                 c.disconnect();
             } catch (Exception e) { Log.w(TAG, "sight: her panel: " + e); }
         }}, "sight-tell").start();
