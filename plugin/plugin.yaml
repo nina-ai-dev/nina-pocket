@@ -7,6 +7,7 @@
 name: nina-android
 kind: endpoints
 category: management/machines
+targets: [android]   # the devices it is deployed on (nina-live market/targets.go): her app on Android only: the device's own intents and player
 version: 0.2.3
 line: "the phone or tablet itself: its media player plays her music, and it opens pages, the dialer, messages, maps and apps for her"
 builtin: nina-pocket
