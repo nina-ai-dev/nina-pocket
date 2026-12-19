@@ -217,9 +217,26 @@ fi
 for old in "$NINA"/catalog/domains/build/home.image.v-*; do [ "$old" = "$NINA/catalog/domains/build/home.image.$gold" ] || rm -rf "$old"; done
 cp -rL "$NINA/catalog" "$out/assets/catalog"                    # -L: catalog/domains may be a link (the narratives' devices)
 rm -rf "$out/assets/catalog/tests" "$out/assets/catalog/deploy"
-# image.lock names the folders the image was built in (metisc): the runtime does not read it (metis-runtime ontolink),
-# and it would make two builds of the same rules differ
-find "$out/assets/catalog" -name image.lock -delete
+# image.lock names the folders the image was built in (metisc), which would make two builds of the same rules differ;
+# nina-live reads her own image's lock for its ontology units (app/binding.go sameOntology: a premises' image, her
+# personality's, is checked against them, unit for unit; without it, Pocket 176: "Home controls are disabled"). Kept,
+# each path cut to what follows its last /ontology/ (all sameOntology reads), or to its file name
+find "$out/assets/catalog" -name image.lock | while read -r l; do
+  python3 - "$l" <<'PY'
+import json, sys
+p = sys.argv[1]; d = json.load(open(p))
+def cut(x):
+    i = x.rfind('/ontology/')
+    return x[i:] if i >= 0 else x.rsplit('/', 1)[-1]
+def walk(o):
+    if isinstance(o, dict):
+        return {k: (cut(v) if k in ('path', 'dir', 'root') and isinstance(v, str) else walk(v)) for k, v in o.items()}
+    if isinstance(o, list):
+        return [walk(v) for v in o]
+    return o
+json.dump(walk(d), open(p, 'w'), indent=1, sort_keys=True)
+PY
+done
 # her ontology (the gate of every composition with intent cards: without it she does not start, nina-live b24358a):
 # beside the narratives' devices on a desktop, put inside the catalog's domains here (core.ontologyOf looks there first)
 ont="$(cd -P "$NINA/catalog/domains" && cd .. && pwd)/ontology"
@@ -287,6 +304,34 @@ for p in nina-google-plugin nina-ha-plugin; do
      -ldflags "-s -w -buildid=" -o "$out/assets/plugins/$p/bin/$wasm" "./$cmd")
   echo "   $p: bin/$wasm ($(stat -c %s "$out/assets/plugins/$p/bin/$wasm") bytes, $(git -C "$REPO_ROOT/$p" log --oneline -1 | cut -c1-7))"
 done
+# her personality (the user, 2026-12-19: "keep personality into plugin. is default into Nina and can be upgraded"), as
+# nina-core ships it (nina-live packaging/tree.sh): the plugin as its commit has it, its image shipped built; listed
+# shipped in nina-live mobile/nina.yaml (a later install from her marketplace runs in its place). Its ontology link (for
+# its own certify.sh) is left out. Refused when its image's ontology is not her core image's, unit for unit: she would
+# disable her plugins at start (sameOntology), so nina-narratives and nina-personality-plugin move together.
+PERS="$REPO_ROOT/nina-personality-plugin"
+[ -f "$PERS/plugin.yaml" ] || { echo "no nina-personality-plugin beside ($PERS): her rules would be missing" >&2; exit 1; }
+mkdir -p "$out/assets/plugins/personality"; git -C "$PERS" archive HEAD | tar -x -C "$out/assets/plugins/personality"
+rm -f "$out/assets/plugins/personality/domains/ontology"
+python3 - "$out"/assets/catalog/domains/build/*.image.v-*/image.lock "$out"/assets/plugins/personality/domains/build/*.image.v-*/image.lock <<'PY'
+import json, sys
+def keys(path):
+    out = {}
+    for m in json.load(open(path))['members'].values():
+        for inc in m.get('includes', []):
+            i = inc['path'].rfind('/ontology/')
+            if i >= 0:
+                out[inc['path'][i + len('/ontology/'):]] = inc['key']
+    return out
+if len(sys.argv) != 3:
+    sys.exit("personality: one core image and one personality image wanted, got %s" % sys.argv[1:])
+hers, theirs = keys(sys.argv[1]), keys(sys.argv[2])
+differ = sorted(u for u in theirs if hers.get(u) != theirs[u])
+if not hers or not theirs or differ:
+    sys.exit("personality: its image's ontology is not her core image's (%d/%d units; differ: %s)" % (len(hers), len(theirs), ", ".join(differ[:6])))
+print("   personality: %s, its ontology hers (%d units)" % (sys.argv[2].split('/')[-2], len(theirs)))
+PY
+echo "   personality: $(git -C "$PERS" log --oneline -1 | cut -c1-7)"
 # the app's own plugin, nina-android: its data part (plugin/: the intent table), the copy used until the marketplace's
 # is installed (nina-live mobile/android.go reads the installed one first)
 mkdir -p "$out/assets/plugins/nina-android" && cp -r "$here/plugin/plugin.yaml" "$here/plugin/intents.json" "$here/plugin/ontology.yaml" "$here/plugin/web" "$out/assets/plugins/nina-android/"
