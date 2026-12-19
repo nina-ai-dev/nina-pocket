@@ -55,6 +55,7 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
     long aboveSince = -1, belowSince = -1;
     float ema; final float[] hist = new float[64]; final long[] histAt = new long[64]; int hn;
     String told = "", toldAt = ""; int fps, fpsN; long fpsAt;
+    static final long REOPEN = 5000; // the camera not opened: tried again this long after
     Wave wave; // a hand waved at the camera, told by how the picture moves: her name, as if said alone (beckon)
 
     static SharedPreferences prefs(Context c) { return c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
@@ -178,8 +179,11 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
             Log.i(TAG, "sight: the front camera at " + best.width + "x" + best.height);
         } catch (Exception e) {
             phase = "the camera: " + e.getMessage();
-            Log.w(TAG, "sight: " + e);
+            Log.w(TAG, "sight: " + e + ": again in " + REOPEN / 1000 + " s");
             close();
+            // again, while it is on: the camera can still be held a moment by her process that ended (the Fire, 2026-12-19:
+            // started again after a hang, the camera never opened, and Sight said nothing)
+            h.postDelayed(new Runnable() { public void run() { if (self == Sight.this && cam == null) open(); }}, REOPEN);
         }
     }
 

@@ -340,6 +340,7 @@ public class MainActivity extends Activity implements Speaker, Device {
     void watchDND(String panel) {
         int at = panel.indexOf('/', panel.indexOf("://") + 3);
         dndPanel = at < 0 ? panel : panel.substring(0, at);
+        Hang.start(this, dndPanel); // her panel answered: from now on, hung, her threads kept and she starts again
         final android.content.Context app = getApplicationContext();
         if (dndWatch == null) {
             dndWatch = new android.content.BroadcastReceiver() {
@@ -476,6 +477,8 @@ public class MainActivity extends Activity implements Speaker, Device {
         try {
             JSONObject s = new JSONObject(status);
             if (!s.optBoolean("on")) return "sight off";
+            String phase = s.optString("phase");
+            if (phase.startsWith("the camera") || phase.startsWith("no front camera")) return "sight: " + phase; // not watching: why
             String who = s.optBoolean("in_reach") ? "IN REACH" : s.optBoolean("near") ? "NEAR" : s.optBoolean("present") ? "PRESENT" : "nobody";
             if (s.optBoolean("dark")) who += " DARK";
             return String.format(java.util.Locale.ROOT, "sight %.0f%% %s", s.optDouble("moving") * 100, who);
