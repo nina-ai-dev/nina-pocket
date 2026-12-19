@@ -228,14 +228,6 @@ public class MainActivity extends Activity implements Speaker, Device {
         waking.setGravity(android.view.Gravity.CENTER);
         box.addView(waking, new android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT));
-        sightText = new android.widget.TextView(this);
-        sightText.setTextSize(12);
-        sightText.setTextColor(0xffe9ddd3);
-        sightText.setBackgroundColor(0xaa000000);
-        sightText.setPadding(12, 8, 12, 8);
-        sightText.setVisibility(android.view.View.GONE);
-        box.addView(sightText, new android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP | android.view.Gravity.START));
         setContentView(box);
         // Android 15 and later draw an app of target 35+ under the system bars (edge to edge, no opting out at 36: the
         // play builds): her page kept clear of the bars and the camera's cut-out, as before, by padding its box by them
@@ -463,27 +455,35 @@ public class MainActivity extends Activity implements Speaker, Device {
         if (code == Scan.ASK) Log.i("fsttm", "scan: the local network " + (r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED ? "allowed" : "refused")); // its plugin looks again
     }
 
-    // Sight's numbers over her page (sight_show), twice a second while shown and she is in front
-    android.widget.TextView sightText;
+    // Sight's line in her page's text box (sight_show), twice a second while shown and she is in front: the activity and
+    // who is here, one line (the user, 2026-12-19: the two lines over her page "covering the buttons and I cannot press
+    // them ... There is a place ... on the input line, and you put these numbers there. I need only the activity and the
+    // state"). Her card shows it after its words (nina-kiosk "nina-sight"); "" takes it away.
     final Runnable sightTick = new Runnable() { public void run() { readout(); }};
+    boolean sightSent;
     void readout() {
-        if (sightText == null) return;
-        sightText.removeCallbacks(sightTick);
-        if (!Sight.shown(this)) { sightText.setVisibility(android.view.View.GONE); return; }
-        String line;
+        final WebView w = web;
+        if (w == null) return;
+        w.removeCallbacks(sightTick);
+        if (!Sight.shown(this)) { if (sightSent) { sightLine(w, ""); sightSent = false; } return; }
+        sightLine(w, sightLine(Sight.status(this)));
+        sightSent = true;
+        w.postDelayed(sightTick, 500);
+    }
+
+    /** Sight's status (Sight.status) as her text box shows it: "sight 42% PRESENT", "sight off". */
+    static String sightLine(String status) {
         try {
-            JSONObject s = new JSONObject(Sight.status(this));
-            if (!s.optBoolean("on")) line = "sight: off (her Android card)";
-            else line = String.format(java.util.Locale.ROOT, "sight: %s%s  moving %.0f%%  light %d  same-way %.0f%%  %s  %d fps\n"
-                    + "%s  trend %s  tablet shake %.2f m/s²  told %s at %s",
-                    s.optString("phase"), s.optBoolean("locked") ? " (locked)" : "", s.optDouble("moving") * 100, s.optInt("light"),
-                    s.optDouble("uniform") * 100, s.optBoolean("dark") ? "DARK" : "", s.optInt("fps"),
-                    s.optBoolean("in_reach") ? "IN REACH" : s.optBoolean("near") ? "NEAR" : s.optBoolean("present") ? "PRESENT" : "nobody",
-                    s.optString("trend", "-"), s.optDouble("shake"), s.optString("told", "-"), s.optString("told_at", "-"));
-        } catch (Exception e) { line = "sight: " + e; }
-        sightText.setText(line);
-        sightText.setVisibility(android.view.View.VISIBLE);
-        sightText.postDelayed(sightTick, 500);
+            JSONObject s = new JSONObject(status);
+            if (!s.optBoolean("on")) return "sight off";
+            String who = s.optBoolean("in_reach") ? "IN REACH" : s.optBoolean("near") ? "NEAR" : s.optBoolean("present") ? "PRESENT" : "nobody";
+            if (s.optBoolean("dark")) who += " DARK";
+            return String.format(java.util.Locale.ROOT, "sight %.0f%% %s", s.optDouble("moving") * 100, who);
+        } catch (Exception e) { return "sight ?"; }
+    }
+
+    static void sightLine(WebView w, String line) {
+        w.evaluateJavascript("window.dispatchEvent(new CustomEvent('nina-sight',{detail:" + JSONObject.quote(line) + "}))", null);
     }
 
     /** The outcome of a pairing by the camera, or of the Bluetooth question: her card's event "nina-near" (why: "" done). */
