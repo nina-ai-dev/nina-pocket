@@ -55,7 +55,7 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
     long aboveSince = -1, belowSince = -1;
     float ema; final float[] hist = new float[64]; final long[] histAt = new long[64]; int hn;
     String told = "", toldAt = ""; int fps, fpsN; long fpsAt;
-    final Wave wave = new Wave(); // a hand waved at the camera: her name, as if said alone (beckon)
+    Wave wave; // a hand waved at the camera, told by how the picture moves: her name, as if said alone (beckon)
 
     static SharedPreferences prefs(Context c) { return c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
     static boolean on(Context c) { return prefs(c).getBoolean("on", false); }
@@ -170,6 +170,7 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
             tex = new SurfaceTexture(10);
             cam.setPreviewTexture(tex);
             m = new Motion(best.width, best.height, LEARN, STUCK);
+            wave = new Wave(best.width, best.height);
             cam.addCallbackBuffer(new byte[best.width * best.height * 3 / 2]);
             cam.setPreviewCallbackWithBuffer(this);
             settle();
@@ -216,7 +217,7 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
                 float share = m.frame(d);
                 if (phase.equals("learn") && !m.learning()) phase = "run";
                 if (phase.equals("run")) {
-                    if (!dark && wave.frame(share, m.uniform, now)) beckon(now);
+                    if (!dark && wave != null && wave.frame(d, now)) beckon(now);
                     if (m.uniform > UNIFORM) { Log.i(TAG, "sight: most of the picture changed one way: the light settles, the room is learned again"); settle(); }
                     else track(share, now);
                 }
