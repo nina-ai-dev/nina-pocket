@@ -148,53 +148,29 @@ public class MainActivity extends Activity implements Speaker, Device {
         }
     }
 
-    android.view.OrientationEventListener tilt; // the device's own turning, read while she is in front
+    android.view.OrientationEventListener tilt; // the device's own turning, while her button holds the display
     int tiltWas = -1, tiltSeen = -1, tiltCount;
-    String turnTo = "auto"; // her button's: landscape, portrait, or auto (the device's)
 
-    /** turn: the display locked landscape or portrait (her button), or the device's again ("auto"). In auto the
-     *  rotation the display stands in is held (Android's locked: it holds through the screen going off, when the
-     *  sensor is off and Android fell back to the device's upright, portrait on the Fire: Turn) and she follows the
-     *  device's own turning herself (follow). */
+    /** turn: the display locked landscape or portrait (her button), or the device's again ("auto"). */
     void turn(String to) {
-        turnTo = "landscape".equals(to) || "portrait".equals(to) ? to : "auto";
-        int o = "landscape".equals(turnTo) ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-              : "portrait".equals(turnTo) ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-              : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LOCKED;
+        int o = "landscape".equals(to) ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+              : "portrait".equals(to) ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+              : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
         setRequestedOrientation(o);
         if (tilt != null) { tilt.disable(); tilt = null; }
+        if (o == android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) return;
         tiltWas = -1; tiltSeen = -1; tiltCount = 0;
         tilt = new android.view.OrientationEventListener(this) {
             @Override public void onOrientationChanged(int deg) {
                 if (deg == ORIENTATION_UNKNOWN) return;
                 int q = (deg >= 45 && deg < 135) || (deg >= 225 && deg < 315) ? 1 : 0; // 1: on its side, 0: upright (as made)
-                if ("auto".equals(turnTo)) { // held otherwise than the display stands, for a moment: the device decides
-                    boolean land = getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
-                    int rot = getWindowManager().getDefaultDisplay().getRotation();
-                    if (!Turn.follow(q == 1, Turn.naturalLandscape(rot, land), land)) { tiltCount = 0; return; }
-                    if (++tiltCount >= 15) { tiltCount = 0; follow(); }
-                    return;
-                }
                 if (tiltWas < 0) { tiltWas = q; return; } // how it lay when the button was pressed
                 if (q == tiltWas) { tiltCount = 0; return; }
                 if (q == tiltSeen) tiltCount++; else { tiltSeen = q; tiltCount = 1; }
-                if (tiltCount >= 15) { Log.i(TAG, "the device turned: it decides again"); turnTo = "auto"; follow(); } // turned, and held there
+                if (tiltCount >= 15) { Log.i(TAG, "the device turned: it decides again"); turn("auto"); } // turned, and held there
             }
         };
-        if (tilt.canDetectOrientation()) {
-            if (front) tilt.enable();
-        } else if ("auto".equals(turnTo)) {
-            setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED); // no sensor to follow: Android's own
-        }
-    }
-
-    /** follow: the device turned and was held there: Android turns the display by its sensor, and in a moment the
-     *  display is held where it stands again. */
-    void follow() {
-        setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
-        getWindow().getDecorView().postDelayed(new Runnable() { public void run() {
-            if ("auto".equals(turnTo)) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LOCKED);
-        }}, 2500);
+        if (tilt.canDetectOrientation()) tilt.enable();
     }
 
     @Override protected void onCreate(Bundle b) {
@@ -458,8 +434,6 @@ public class MainActivity extends Activity implements Speaker, Device {
     @Override protected void onResume() {
         super.onResume();
         front = true;
-        if (tilt == null) turn(turnTo); // her start: auto (the rotation held, the device followed), until her button says
-        else if (tilt.canDetectOrientation()) tilt.enable();
         dark = false;
         self = this;
         KeepService.inFront(this, true);
@@ -571,7 +545,6 @@ public class MainActivity extends Activity implements Speaker, Device {
 
     @Override protected void onPause() {
         super.onPause();
-        if (tilt != null) tilt.disable(); // the device's turning read only while she is in front
         // the screen went off with her in front: no other app came in front of her, she still hears as in front
         android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
         dark = front && pm != null && !pm.isInteractive();
