@@ -241,6 +241,18 @@ public class MainActivity extends Activity implements Speaker, Device {
         if (Sight.on(this) && sightNeeds().length == 0) Sight.set(this, true); // camera and notifications allowed: never unseen
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED // her tablet: over a swipe lock screen
                 | WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD);
+        // a tablet's swipe lock screen (no passcode, nothing it keeps) is not shown while she runs (the user,
+        // 2026-12-20, the Fire: "when Nina on the tablet go into background, she's somehow switching in the portrait
+        // mode, but when it's unblocked, it's switching back in the landscape"): as the screen went off the Fire's lock
+        // screen came over her and turned the display to portrait whatever she asked (seen: "Config changes ... port"
+        // a second after "Going to sleep"), and woken she turned it back. A lock screen with a passcode, and a phone's
+        // (a pocket's), are kept: Keyguard.mayLift.
+        android.app.KeyguardManager km = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+        if (km != null && Keyguard.mayLift(km.isKeyguardSecure(), getResources().getConfiguration().smallestScreenWidthDp)) {
+            keyguard = km.newKeyguardLock("nina");
+            keyguard.disableKeyguard();
+            Log.i(TAG, "keyguard: a tablet's swipe lock screen not shown while she runs");
+        }
         // the screen is the device's: it goes off as the device's settings say, and stays off when she wakes (the
         // maintainer, 2026-12-12: kept on, it was on all the time; turned on, a phone in a pocket with headphones lit
         // up). No FLAG_KEEP_SCREEN_ON, no FLAG_TURN_SCREEN_ON: with it Android 7 woke the screen at every layout of her
@@ -1247,7 +1259,10 @@ public class MainActivity extends Activity implements Speaker, Device {
         });
     }
 
+    @SuppressWarnings("deprecation") android.app.KeyguardManager.KeyguardLock keyguard; // a tablet's swipe lock screen lifted (Keyguard)
+
     @Override protected void onDestroy() {
+        if (keyguard != null) { keyguard.reenableKeyguard(); keyguard = null; } // her lock screen back as she goes
         if (devices != null) { // her call's routing followed no more by this activity
             try { ((AudioManager) getSystemService(AUDIO_SERVICE)).unregisterAudioDeviceCallback(devices); } catch (Exception ignored) { }
             devices = null;
