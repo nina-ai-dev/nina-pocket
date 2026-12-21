@@ -250,12 +250,7 @@ public class MainActivity extends Activity implements Speaker, Device {
         // screen came over her and turned the display to portrait whatever she asked (seen: "Config changes ... port"
         // a second after "Going to sleep"), and woken she turned it back. A lock screen with a passcode, and a phone's
         // (a pocket's), are kept: Keyguard.mayLift.
-        android.app.KeyguardManager km = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
-        if (km != null && Keyguard.mayLift(km.isKeyguardSecure(), getResources().getConfiguration().smallestScreenWidthDp)) {
-            keyguard = km.newKeyguardLock("nina");
-            keyguard.disableKeyguard();
-            Log.i(TAG, "keyguard: a tablet's swipe lock screen not shown while she runs");
-        }
+        liftKeyguard(20);
         // the screen is the device's: it goes off as the device's settings say, and stays off when she wakes (the
         // maintainer, 2026-12-12: kept on, it was on all the time; turned on, a phone in a pocket with headphones lit
         // up). No FLAG_KEEP_SCREEN_ON, no FLAG_TURN_SCREEN_ON: with it Android 7 woke the screen at every layout of her
@@ -448,6 +443,7 @@ public class MainActivity extends Activity implements Speaker, Device {
     static volatile boolean dark;  // her screen was in front when the screen went off (onPause): she hears as in front
     @Override protected void onResume() {
         super.onResume();
+        liftKeyguard(20); // not lifted yet (the lock screen was up as she started)
         front = true;
         dark = false;
         self = this;
@@ -1274,6 +1270,27 @@ public class MainActivity extends Activity implements Speaker, Device {
     }
 
     @SuppressWarnings("deprecation") android.app.KeyguardManager.KeyguardLock keyguard; // a tablet's swipe lock screen lifted (Keyguard)
+
+    /** liftKeyguard: a tablet's swipe lock screen switched off once it is gone, never while it shows. Switched off while it
+     *  showed (her start after a reboot), Android 7 keeps the device "locked" behind it (KeyguardServiceDelegate:
+     *  showing=false, inputRestricted=true), and a locked device takes the lock screen's orientation (upright, no
+     *  sensor) for every app: her rotate button asked for landscape and nothing turned (the user, 2026-12-21, the Fire,
+     *  after the reboot). Her window dismisses the swipe lock screen (FLAG_DISMISS_KEYGUARD); tried again each second
+     *  until it is gone (tries). */
+    @SuppressWarnings("deprecation")
+    void liftKeyguard(final int tries) {
+        if (keyguard != null || web == null) return;
+        android.app.KeyguardManager km = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+        if (km == null || !Keyguard.mayLift(km.isKeyguardSecure(), getResources().getConfiguration().smallestScreenWidthDp)) return;
+        if (km.isKeyguardLocked()) {
+            if (tries > 0) new android.os.Handler(getMainLooper()).postDelayed(new Runnable() { public void run() { liftKeyguard(tries - 1); }}, 1000);
+            else Log.i(TAG, "keyguard: still shown; lifted when she is shown again");
+            return;
+        }
+        keyguard = km.newKeyguardLock("nina");
+        keyguard.disableKeyguard();
+        Log.i(TAG, "keyguard: a tablet's swipe lock screen not shown while she runs");
+    }
 
     @Override protected void onDestroy() {
         if (keyguard != null) { keyguard.reenableKeyguard(); keyguard = null; } // her lock screen back as she goes
