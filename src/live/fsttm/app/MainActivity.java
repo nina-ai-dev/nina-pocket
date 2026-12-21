@@ -589,6 +589,7 @@ public class MainActivity extends Activity implements Speaker, Device {
     static final String OTHER = "phone-player";
     boolean otherOn;      // another app plays, or is paused by her hush
     long ownSoundAt;      // when her own narration (say) last played: music to the device, not another app's
+    boolean keysMedia;    // the volume buttons set the media's volume (media plays)
     long otherTold;       // when she was last told (again every 30 s while it plays: a screen's report goes stale)
     boolean playAfter;    // the book is to play on once she gives the sound back
     final android.os.Handler otherTick = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -601,7 +602,17 @@ public class MainActivity extends Activity implements Speaker, Device {
             // her own sound at her start, told as a program, sent her to sleep)
             if (tts != null && ttsReady && tts.isSpeaking()) ownSoundAt = now;
             boolean own = radio != null && radioStarted && hushedUrl == null || now - ownSoundAt < 3000;
-            boolean on = focused || (am.isMusicActive() && !own);
+            boolean music = am.isMusicActive();
+            // the volume buttons: the media's while media plays (her stage's video, her radio, a book), else Android's
+            // own choice (her voice's call volume, as her voice's track is always open): the user, 2026-12-21, the
+            // Fire: the embedded YouTube's own slider at the top or the middle, the same very low sound, "system
+            // volume 100%": the buttons had moved the call volume to its top, the media's stayed at 5 of 15
+            if (music != keysMedia) {
+                keysMedia = music;
+                setVolumeControlStream(music ? AudioManager.STREAM_MUSIC : AudioManager.USE_DEFAULT_STREAM_TYPE);
+                Log.i(TAG, "sound: the volume buttons " + (music ? "the media's" : "Android's own"));
+            }
+            boolean on = focused || (music && !own);
             if (on != otherOn || (on && now - otherTold > 30000)) {
                 if (on != otherOn) Log.i(TAG, "sound: another app " + (on ? "plays" : "is quiet"));
                 boolean changed = on != otherOn;
