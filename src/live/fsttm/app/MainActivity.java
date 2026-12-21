@@ -1292,6 +1292,23 @@ public class MainActivity extends Activity implements Speaker, Device {
         Log.i(TAG, "keyguard: a tablet's swipe lock screen not shown while she runs");
     }
 
+    /** The volume buttons while media plays (keysMedia): the media's volume, moved here. Android 7 (the Fire) gave them
+     *  to her voice's call stream whatever setVolumeControlStream asked (the user, 2026-12-21, on 210: the radio and an
+     *  embedded YouTube "very low", a press down moved the call volume 5 to 4, the media's stayed at 5 of 15); Android 13
+     *  (the Pixel) gives them to the media that plays, and this does the same on every device. */
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) {
+        int k = e.getKeyCode();
+        if (keysMedia && (k == android.view.KeyEvent.KEYCODE_VOLUME_UP || k == android.view.KeyEvent.KEYCODE_VOLUME_DOWN)) {
+            if (e.getAction() == android.view.KeyEvent.ACTION_DOWN) {
+                AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+                am.adjustStreamVolume(AudioManager.STREAM_MUSIC, k == android.view.KeyEvent.KEYCODE_VOLUME_UP
+                        ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI);
+            }
+            return true;
+        }
+        return super.dispatchKeyEvent(e);
+    }
+
     @Override protected void onDestroy() {
         if (keyguard != null) { keyguard.reenableKeyguard(); keyguard = null; } // her lock screen back as she goes
         if (devices != null) { // her call's routing followed no more by this activity
