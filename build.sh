@@ -14,7 +14,7 @@
 #   is proven; it has no Google Play services sign-in (src-noplay/).
 #
 # The checkouts beside this one (REPO_ROOT, default ..): fsttm-live (the bridge, pkg/mobile),
-# nina-live (Nina: prompts/, catalog/, and her package in the app: mobile/, its own module), nina-narratives (her
+# nina-live (Nina: catalog/, her prompts through its nina-core pin, and her package in the app: mobile/, its own module), nina-narratives (her
 # rules: nina-live's catalog/domains is a link to its devices/, her ontology beside them), nina-household-plugin (the
 # home's map and world, linked from the narratives' devices/shared: without it the image does not build), nina-google-plugin and
 # nina-ha-plugin (their manifests, cards and WASM modules; their domains are linked from devices/ too), nina-kiosk (her face: ha-ui/www/nina); nina/ here is only the bind module (bind.go: what is bound),
@@ -262,10 +262,18 @@ fi
 cp "$NINA/mobile/home.map.json" "$out/assets/catalog/world/home.map.json"   # an empty house: no rooms, no devices (app.NoDevice)
 cp "$NINA/mobile/android.yaml" "$out/assets/nina/dialogue.yaml"
 cp "$NINA/mobile/nina.yaml" "$out/assets/nina/nina.yaml"
-cp "$NINA/prompts/voice.md" "$NINA/prompts/premises.md" "$out/assets/nina/" # premises.md: her premise-free defaults (the charter's slots)
-# her character: her persona plugin's (nina-live personas/nina, 2026-12-14), prompts/nina.md in a nina-live from before
-if [ -f "$NINA/personas/nina/persona.md" ]; then cp "$NINA/personas/nina/persona.md" "$out/assets/nina/nina.md"
-else cp "$NINA/prompts/nina.md" "$out/assets/nina/nina.md"; fi
+# her prompts and persona plugin: nina-core's at the version nina-live pins (nina-split step 6, 2026-12-22: nina-live
+# holds no copy since ddc794c); a nina-live from before has its own prompts/ and personas/nina
+PROMPTS=$NINA
+if [ ! -d "$NINA/prompts" ]; then
+  PROMPTS=$(cd "$NINA" && GOWORK=off go mod download github.com/nina-ai-dev/nina-core && GOWORK=off go list -m -f '{{.Dir}}' github.com/nina-ai-dev/nina-core)
+  [ -f "$PROMPTS/prompts/voice.md" ] || { echo "nina-core's prompts/ not found ($PROMPTS) for $NINA" >&2; exit 1; }
+fi
+cp "$PROMPTS/prompts/voice.md" "$PROMPTS/prompts/premises.md" "$out/assets/nina/" # premises.md: her premise-free defaults (the charter's slots)
+# her character: her persona plugin's (personas/nina, 2026-12-14), prompts/nina.md in a nina-live from before
+if [ -f "$PROMPTS/personas/nina/persona.md" ]; then cp "$PROMPTS/personas/nina/persona.md" "$out/assets/nina/nina.md"
+else cp "$PROMPTS/prompts/nina.md" "$out/assets/nina/nina.md"; fi
+chmod u+w "$out/assets/nina/voice.md" "$out/assets/nina/premises.md" "$out/assets/nina/nina.md" # the module cache's are read-only
 # Nina's own Google sign-in client (PROTOTYPE s-5621d2ba): a Desktop app client's JSON (an installed app's secret: not
 # truly secret, but never committed), read by her Google setup from ~/nina/ on the phone. NINA_SIGNIN_JSON: its file.
 # TODO(ci): a repository secret NINA_SIGNIN_DESKTOP_JSON (the file's content) written to $RUNNER_TEMP and passed here
