@@ -1,7 +1,7 @@
 // nina-android's card on her settings page (the user, 2026-11-29: every plugin its own card): what the app's own plugin
 // does, its version (the app's own, or updated from the marketplace) and what she can open on this device. It talks to
 // Nina only through her panel.
-const panelOf = () => (location.port === "8770" ? location.origin : `http://${location.hostname}:8770`);
+import { panelOf } from "./panel.js"; // her panel: her own page's (NINA_PANEL), never another Nina's (panel.js)
 const OPENS = ["a web page", "a web search", "the dialer with a number (it does not call)", "a text message or an email, ready to send",
   "a place on the map, directions", "the share sheet", "an app by its name", "music in another app", "the Clock's alarm and timer",
   "a settings screen (Wi-Fi, Bluetooth, sound, display, apps, battery)"];
