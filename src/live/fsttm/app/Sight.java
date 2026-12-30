@@ -40,6 +40,7 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
     // the tracker's tuning (the radar's rules: present after CONFIRM, absent after RELEASE without; tuned on the tablet)
     static final float ON = 0.10f, OFF = 0.05f, NEAR = 0.25f, REACH = 0.45f, UNIFORM = 0.8f, DARK = 15f, MOVED = 1.5f;
     static final long CONFIRM = 500, RELEASE = 5000, MOVED_HOLD = 10000, SETTLE = 1000, TREND_MS = 2000;
+    static final int FPS = 10; // the frames a second looked at (onPreviewFrame)
     static final int LEARN = 30, STUCK = 6000; // frames: about 3 s to learn; about 10 minutes still before a change is the room
 
     static volatile Sight self;
@@ -211,6 +212,9 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
 
     @Override public void onPreviewFrame(byte[] d, Camera c) {
         long now = SystemClock.elapsedRealtime();
+        // at most FPS frames a second looked at, whatever the camera gives: its tuning (LEARN, STUCK, Wave) is in frames
+        // at about 10 a second, and a camera at 25 (the Lenovo Tab M10's slowest range is 7-30) cost her twice the wake word
+        if (now - frameAt < 1000 / FPS - 15) { if (cam != null) c.addCallbackBuffer(d); return; }
         frameAt = now; fpsN++;
         if (now - fpsAt >= 1000) { fps = fpsN; fpsN = 0; fpsAt = now; }
         try {
