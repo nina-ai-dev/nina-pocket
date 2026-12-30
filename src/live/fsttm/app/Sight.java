@@ -39,7 +39,7 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
     static final int ID = 11;
     // the tracker's tuning (the radar's rules: present after CONFIRM, absent after RELEASE without; tuned on the tablet)
     static final float ON = 0.10f, OFF = 0.05f, NEAR = 0.25f, REACH = 0.45f, UNIFORM = 0.8f, DARK = 15f, MOVED = 1.5f;
-    static final long CONFIRM = 500, RELEASE = 5000, MOVED_HOLD = 10000, SETTLE = 1000, TREND_MS = 2000;
+    static final long CONFIRM = 500, RELEASE = 5000, MOVED_HOLD = 10000, SETTLE = 1000, SETTLE_MAX = 10000, TREND_MS = 2000;
     static final int FPS = 10; // the frames a second looked at (onPreviewFrame)
     static final int LEARN = 30, STUCK = 6000; // frames: about 3 s to learn; about 10 minutes still before a change is the room
 
@@ -50,7 +50,7 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
     final float[] grav = new float[3];
     volatile float lin; long movedAt = -1, frameAt;
     // the camera's state: settle (exposure free, waiting for the light to be still), run (locked, the room known)
-    String phase = "off"; float settleLuma = -1; long settleSince; boolean locked;
+    String phase = "off"; float settleLuma = -1; long settleSince, settleFrom; boolean locked;
     // the tracker
     boolean present, near, reach, dark; String trend = "";
     long aboveSince = -1, belowSince = -1;
@@ -208,7 +208,7 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
     }
 
     /** The exposure free again, until the light is still: then locked, and the room learned anew. */
-    void settle() { if (cam != null) lock(false); phase = "settle"; settleLuma = -1; settleSince = SystemClock.elapsedRealtime(); }
+    void settle() { if (cam != null) lock(false); phase = "settle"; settleLuma = -1; settleSince = settleFrom = SystemClock.elapsedRealtime(); }
 
     @Override public void onPreviewFrame(byte[] d, Camera c) {
         long now = SystemClock.elapsedRealtime();
@@ -224,6 +224,12 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
                 l /= k;
                 if (settleLuma < 0 || Math.abs(l - settleLuma) > 3) { settleLuma = l; settleSince = now; }
                 else if (now - settleSince >= SETTLE) { lock(true); m.relearn(); phase = "learn"; }
+                // a light that never stills (a lamp's flicker, an exposure that hunts) kept her here for hours, the
+                // person seen when it began never let go and her screen never off (Tab M10, 2026-12-30): locked as it is
+                if (phase.equals("settle") && now - settleFrom >= SETTLE_MAX) {
+                    Log.i(TAG, String.format("sight: the light never still for %d s (luma %.0f): locked as it is", SETTLE_MAX / 1000, l));
+                    lock(true); m.relearn(); phase = "learn";
+                }
             } else {
                 m.hold = present;
                 float share = m.frame(d);
