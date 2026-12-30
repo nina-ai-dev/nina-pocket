@@ -199,6 +199,10 @@ public class MainActivity extends Activity implements Speaker, Device {
                 Log.w(TAG, "her page did not load (" + err.getErrorCode() + " " + err.getDescription() + "): waiting for her panel");
                 openWhenUp(u);
             }
+            @SuppressWarnings("deprecation") // the old one: Android 7's WebView calls only it
+            @Override public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                return url != null && url.startsWith("nina-app:") && openLink(url);
+            }
             @Override public void onPageCommitVisible(WebView view, String url) {
                 if (waking != null) { waking.setVisibility(android.view.View.GONE); waking = null; } // her page paints now
             }
@@ -335,11 +339,56 @@ public class MainActivity extends Activity implements Speaker, Device {
             });
             runOnUiThread(new Runnable() { public void run() {
                 if (!up || web == null || mine != opening) return;
-                Log.i(TAG, "her panel listens: her page");
-                web.loadUrl(url);
-                watchDND(url);
+                loadWhenReady(url, mine);
             }});
         }}, "panel-wait").start();
+    }
+
+    // loadWhenReady: her page once the device can show it (Unready: her setup with no internet, or a WebView too old for
+    // her pages: the user, 2026-12-30, a Lenovo Tab M10's black setup page); meanwhile a plain page that says what to
+    // do, looked at again every 3 s, so she goes on by herself once Wi-Fi is joined
+    String unreadyShown;
+    void loadWhenReady(final String url, final int mine) {
+        if (web == null || mine != opening || isDestroyed()) return;
+        String u = Unready.html(online(), webviewMajor(), url.contains("/setup.html"));
+        if (u == null) {
+            unreadyShown = null;
+            Log.i(TAG, "her panel listens: her page");
+            web.loadUrl(url);
+            watchDND(url);
+            return;
+        }
+        if (!u.equals(unreadyShown)) {
+            Log.i(TAG, "her page waits: " + (online() ? "online" : "offline") + ", WebView " + webviewMajor());
+            page(u);
+            unreadyShown = u;
+        }
+        new android.os.Handler(getMainLooper()).postDelayed(new Runnable() { public void run() { loadWhenReady(url, mine); }}, 3000);
+    }
+
+    boolean online() {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            android.net.Network n = cm.getActiveNetwork();
+            android.net.NetworkCapabilities c = n == null ? null : cm.getNetworkCapabilities(n);
+            return c != null && c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET);
+        } catch (Exception e) { return true; } // not known: not held against her
+    }
+
+    static int webviewMajor() {
+        if (android.os.Build.VERSION.SDK_INT < 26) return 0; // not known on Android 7 (the Fire's own WebView)
+        android.content.pm.PackageInfo p = WebView.getCurrentWebViewPackage();
+        return p == null ? 0 : Unready.major(p.versionName);
+    }
+
+    // the Unready page's buttons: Wi-Fi's settings, the WebView in the Play Store
+    boolean openLink(String u) {
+        Intent i;
+        if (Unready.LINK_WIFI.equals(u)) i = new Intent(android.provider.Settings.ACTION_WIFI_SETTINGS);
+        else if (Unready.LINK_WEBVIEW.equals(u)) i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=" + Unready.WEBVIEW_PACKAGE));
+        else return false;
+        try { startActivity(i); } catch (Exception e) { Log.w(TAG, "could not open " + u + ": " + e); }
+        return true;
     }
 
     // The phone's own do-not-disturb is one of her sources of quiet (the maintainer, 2026-12-07; nina-live
