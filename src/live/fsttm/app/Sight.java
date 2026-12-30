@@ -164,9 +164,13 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
             for (Camera.Size s : p.getSupportedPreviewSizes()) if (s.width >= 160 && s.height >= 120 && (best == null || s.width * s.height < best.width * best.height)) best = s;
             p.setPreviewSize(best.width, best.height);
             p.setPreviewFormat(android.graphics.ImageFormat.NV21);
+            // one of the camera's own ranges as it lists it: the slowest (the lowest top, then the lowest bottom); a
+            // range of our own is refused by some (the Lenovo Tab M10, 2026-12-30: [7,30] and [30,30] listed, 7-15 asked:
+            // "setParameters failed", every 5 s)
             int[] lo = null;
-            for (int[] r : p.getSupportedPreviewFpsRange()) if (lo == null || r[0] < lo[0]) lo = r;
-            if (lo != null) p.setPreviewFpsRange(lo[0], Math.min(lo[1], 15000));
+            for (int[] r : p.getSupportedPreviewFpsRange())
+                if (lo == null || r[1] < lo[1] || (r[1] == lo[1] && r[0] < lo[0])) lo = r;
+            if (lo != null) p.setPreviewFpsRange(lo[0], lo[1]);
             cam.setParameters(p);
             tex = new SurfaceTexture(10);
             cam.setPreviewTexture(tex);
