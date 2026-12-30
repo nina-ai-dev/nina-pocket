@@ -618,6 +618,20 @@ public class MainActivity extends Activity implements Speaker, Device {
     // the device): waiting for her name behind another app, whose sound must stay as it is (the maintainer, 2026-12-07:
     // talking to her while listening to a book), and with a headset, where there is no echo to cancel.
     static volatile MainActivity self; // for BackgroundService: her being awake, her wake word
+
+    /** keepOn: her screen kept on while Sight sees someone (the user, 2026-12-30, the Tab M10: "the screensaver tries to
+     *  dim the screen even if I wave a hand in front of the camera": Sight's ping (a wake lock with ON_AFTER_RELEASE) is
+     *  no touch on Android 10, it keeps the screen as it is, so it dimmed at the timeout and lit for a second at each ping).
+     *  Her window's flag, only while someone is here; gone, the device's timeout runs from Sight's last ping. */
+    static void keepOn(final boolean on) {
+        final MainActivity a = self;
+        if (a == null) return;
+        a.runOnUiThread(new Runnable() { public void run() {
+            if (on) a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            else a.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            Log.i(TAG, "sight: her screen " + (on ? "kept on: someone is here" : "to the device's timeout: nobody seen"));
+        }});
+    }
     volatile Object micToken;          // the running mic thread's; another, or none: that thread ends
     volatile boolean plainMic, herAwake;
     boolean focused;
@@ -870,9 +884,16 @@ public class MainActivity extends Activity implements Speaker, Device {
             byte[] buf = new byte[RATE / 50 * 2]; // 20 ms
             try {
                 ar.startRecording();
+                boolean rested = false;
+                int k = 0;
                 while (micToken == token) {
                     int n = ar.read(buf, 0, buf.length);
-                    if (n > 0) Mobile.mic(n == buf.length ? buf : java.util.Arrays.copyOf(buf, n));
+                    if ((k++ & 63) == 0) { // about every 1.3 s: her wake word rests while Sight sees nobody (Rest)
+                        boolean r = Sight.rests(herAwake);
+                        if (r != rested) Log.i(TAG, r ? "mic: nobody seen for " + Rest.IDLE / 60000 + " min: her wake word rests" : "mic: someone seen: she listens again");
+                        rested = r;
+                    }
+                    if (n > 0 && !rested) Mobile.mic(n == buf.length ? buf : java.util.Arrays.copyOf(buf, n));
                     else if (n < 0) { Log.w(TAG, "mic: read " + n); break; } // Android took the mic away (behind, no service)
                 }
                 ar.stop();

@@ -136,7 +136,7 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
         if (sm != null) sm.unregisterListener(this);
         h.post(new Runnable() { public void run() { close(); }});
         th.quitSafely();
-        if (present) { present = near = reach = false; trend = ""; tell(); } // nobody seen any more: said once
+        if (present) { present = near = reach = false; trend = ""; tell(); MainActivity.keepOn(false); } // nobody seen any more: said once
         super.onDestroy();
     }
 
@@ -280,8 +280,18 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
         near = present && (moved || ema >= NEAR);
         reach = present && (moved || ema >= REACH);
         trend = tr;
+        if (present) seenAt = now;
+        if (present != was) MainActivity.keepOn(present);
         if (present != was || !told.startsWith(key())) tell();
         if (present && now - litAt >= LIT_EVERY) light(now);
+    }
+
+    static volatile long seenAt = SystemClock.elapsedRealtime(); // someone seen last (Rest: her wake word rests after IDLE)
+
+    /** rests: her wake word given no sound now (Rest), as Sight sees it. */
+    static boolean rests(boolean awake) {
+        Sight s = self;
+        return s != null && Rest.rests(true, s.phase, s.dark, s.present, SystemClock.elapsedRealtime() - seenAt, awake);
     }
 
     long litAt = -LIT_EVERY; // the last light(): asked at most every LIT_EVERY while someone is here
