@@ -41,6 +41,7 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
     static final float ON = 0.10f, OFF = 0.05f, NEAR = 0.25f, REACH = 0.45f, UNIFORM = 0.8f, DARK = 15f, MOVED = 1.5f;
     static final long CONFIRM = 500, RELEASE = 5000, MOVED_HOLD = 10000, SETTLE = 1000, SETTLE_MAX = 10000, TREND_MS = 2000;
     static final int FPS = 10; // the frames a second looked at (onPreviewFrame)
+    static final int BUFFERS = 4;
     static final int LEARN = 30, STUCK = 6000; // frames: about 3 s to learn; about 10 minutes still before a change is the room
 
     static volatile Sight self;
@@ -177,7 +178,10 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
             cam.setPreviewTexture(tex);
             m = new Motion(best.width, best.height, LEARN, STUCK);
             wave = new Wave(best.width, best.height);
-            cam.addCallbackBuffer(new byte[best.width * best.height * 3 / 2]);
+            // BUFFERS, not one: with one the camera had nowhere to put a frame while we held it and dropped it, and the
+            // Tab M10's camera service kept something of every frame dropped (700 a minute: 7 MB a minute, 1.3 GB by
+            // the morning; the device then ran out of memory and ended her, 2026-12-31)
+            for (int i = 0; i < BUFFERS; i++) cam.addCallbackBuffer(new byte[best.width * best.height * 3 / 2]);
             cam.setPreviewCallbackWithBuffer(this);
             settle();
             cam.startPreview();
