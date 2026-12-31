@@ -53,7 +53,7 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
     static volatile String panel; // her panel (MainActivity.dndPanel), once she runs
 
     HandlerThread th; Handler h; Camera cam; SurfaceTexture tex; Motion m; SensorManager sm;
-    final float[] grav = new float[3];
+    final float[] grav = new float[3]; boolean gravSet;
     volatile float lin; long movedAt = -1, frameAt;
     // the camera's state: settle (exposure free, waiting for the light to be still), run (locked, the room known)
     String phase = "off"; float settleLuma = -1; long settleSince, settleFrom; boolean locked;
@@ -349,6 +349,8 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
 
     @Override public void onSensorChanged(SensorEvent e) {
         float x = 0;
+        // the first reading is gravity, not a move (2026-12-31: every start said "the tablet moved (7.6 m/s2)": someone)
+        if (!gravSet) { for (int i = 0; i < 3; i++) grav[i] = e.values[i]; gravSet = true; return; }
         for (int i = 0; i < 3; i++) { grav[i] = 0.8f * grav[i] + 0.2f * e.values[i]; float l = e.values[i] - grav[i]; x += l * l; }
         lin = (float) Math.sqrt(x);
         if (lin > MOVED) {
@@ -367,8 +369,13 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
     /** The radar's rules over the share of the picture that is not the room (and the tablet moved). */
     void track(float share, long now) {
         boolean moved = movedAt >= 0 && now - movedAt < MOVED_HOLD;
+        boolean wasDark = dark;
         dark = m != null && m.luma < DARK && !moved;
-        if (dark) return; // nothing seen, nothing said: not "nobody"
+        // dark: nothing seen, nothing said (not "nobody"); but her screen is not held for someone seen before the light
+        // went (2026-12-31, the Tab M10: the room dark, the one seen last kept, her screen on all evening): the device's
+        // timeout, and no ping; the light back, held again while they are here
+        if (dark != wasDark && present) MainActivity.keepOn(!dark);
+        if (dark) return;
         if (share >= ON) { if (aboveSince < 0) aboveSince = now; belowSince = -1; }
         else if (share < OFF) { if (belowSince < 0) belowSince = now; aboveSince = -1; }
         boolean was = present;
