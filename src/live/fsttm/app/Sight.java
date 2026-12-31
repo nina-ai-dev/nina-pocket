@@ -21,6 +21,11 @@ import android.util.Log;
 
 import org.json.JSONObject;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
 // Sight: who is in front of her screen, by its camera and by the tablet being moved, for a device with no radar (the
 // user, 2026-12-16: the Fire 7). It tells her panel what the radar tells it (fsttm-live cmd/radar -nina: the action
 // "presence", {present, near, in_reach, distance, trend}; nina-live core Presence), so she greets and engages as she
@@ -95,6 +100,67 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
                     .put("present", s.present).put("near", s.near).put("in_reach", s.reach).put("trend", s.trend).put("dark", s.dark)
                     .put("told", s.told).put("told_at", s.toldAt).toString();
         } catch (Exception e) { return "{}"; }
+    }
+
+    // ---- a camera plugin's (nina-live wasmplug/camera.go: host "camera", MainActivity's act camera.state, camera.shot)
+
+    static volatile long changedAt; // the wall clock when who is there last changed (present on or off)
+
+    /** The motion watch for a plugin: {"on", "present", "seen_at", "changed_at"} (unix ms; 0: never). */
+    static String plugState() {
+        Sight s = self;
+        long now = System.currentTimeMillis(), up = SystemClock.elapsedRealtime();
+        try {
+            return new JSONObject().put("on", s != null && s.cam != null).put("present", s != null && s.present)
+                    .put("seen_at", s == null ? 0 : now - (up - seenAt)).put("changed_at", changedAt).toString();
+        } catch (Exception e) { return "{}"; }
+    }
+
+    /** A still (JPEG) taken now with the front camera into path: {"width", "height", "bytes"}, or {"error"}. The watch
+     *  stops for it (Camera's takePicture ends the preview) and opens again after: a few seconds of settling. */
+    static String shot(final String path) {
+        final Sight s = self;
+        if (s == null || s.cam == null) return "{\"error\":\"her camera is off (Sight): switch it on in her settings\"}";
+        final String[] res = {"{\"error\":\"the camera did not answer in 10 s\"}"};
+        final CountDownLatch done = new CountDownLatch(1);
+        s.h.post(new Runnable() { public void run() { s.takeShot(path, res, done); }});
+        try { done.await(10, TimeUnit.SECONDS); } catch (InterruptedException e) { /* its answer as it is */ }
+        return res[0];
+    }
+
+    void takeShot(final String path, final String[] res, final CountDownLatch done) {
+        if (cam == null) { res[0] = "{\"error\":\"her camera is off (Sight)\"}"; done.countDown(); return; }
+        try {
+            Camera.Parameters p = cam.getParameters();
+            Camera.Size best = null; // the largest at most 1280 wide: enough to tell a room, small to send
+            for (Camera.Size z : p.getSupportedPictureSizes())
+                if (z.width <= 1280 && (best == null || z.width * z.height > best.width * best.height)) best = z;
+            if (best != null) p.setPictureSize(best.width, best.height);
+            p.setPictureFormat(android.graphics.ImageFormat.JPEG);
+            p.setJpegQuality(85);
+            cam.setParameters(p);
+            cam.takePicture(null, null, new Camera.PictureCallback() { public void onPictureTaken(byte[] jpg, Camera c) {
+                try {
+                    File f = new File(path);
+                    File tmp = new File(path + ".new");
+                    try (FileOutputStream o = new FileOutputStream(tmp)) { o.write(jpg); }
+                    if (!tmp.renameTo(f)) throw new java.io.IOException("not renamed");
+                    Camera.Size z = c.getParameters().getPictureSize();
+                    res[0] = new JSONObject().put("width", z.width).put("height", z.height).put("bytes", jpg.length).toString();
+                    Log.i(TAG, "sight: a still taken for a plugin (" + z.width + "x" + z.height + ", " + jpg.length / 1024 + " KB)");
+                } catch (Exception e) {
+                    res[0] = "{\"error\":" + JSONObject.quote("not kept: " + e.getMessage()) + "}";
+                } finally {
+                    // the watch again from the start: a clean camera, its buffers, its light settled
+                    close(); open();
+                    done.countDown();
+                }
+            }});
+        } catch (RuntimeException e) {
+            res[0] = "{\"error\":" + JSONObject.quote("the camera: " + e.getMessage()) + "}";
+            Log.w(TAG, "sight: a still not taken: " + e);
+            done.countDown();
+        }
     }
 
     @Override public IBinder onBind(Intent i) { return null; }
@@ -291,7 +357,7 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
         reach = present && (moved || ema >= REACH);
         trend = tr;
         if (present) seenAt = now;
-        if (present != was) MainActivity.keepOn(present);
+        if (present != was) { MainActivity.keepOn(present); changedAt = System.currentTimeMillis(); }
         if (present != was || !told.startsWith(key())) tell();
         if (present && now - litAt >= LIT_EVERY) light(now);
     }

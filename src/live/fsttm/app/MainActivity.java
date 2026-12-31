@@ -1061,6 +1061,10 @@ public class MainActivity extends Activity implements Speaker, Device {
                     return ok(a.optBoolean("on") ? "online" : "offline");
                 case "app.scan": // a plugin's look for the local network's services (nina-live host "scan TYPE"): Scan
                     return Scan.look(this, a.optString("type"), a.optInt("seconds", 6));
+                case "camera.state": // a camera plugin's look at the motion watch (nina-live mobile/camera.go)
+                    return Sight.plugState();
+                case "camera.shot": // a camera plugin's still, into its own data folder (the path Nina gave)
+                    return Sight.shot(a.optString("path"));
                 case "app.restart": { // her setup wrote what she reads at her start: the app starts again (Restarter, from the front)
                     final Intent i = new Intent(getApplicationContext(), Restarter.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             .putExtra("pid", android.os.Process.myPid());
