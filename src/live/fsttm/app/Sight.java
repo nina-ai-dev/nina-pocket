@@ -173,7 +173,32 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
         Sensor a = sm == null ? null : sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
         if (a != null) sm.registerListener(this, a, SensorManager.SENSOR_DELAY_GAME, h);
         h.post(new Runnable() { public void run() { open(); }});
+        // the screen going off or on is light in the room, not someone (the Tab M10, 2026-12-31: her own screen's glow
+        // gone at the timeout, the picture changed, she lit it again within half a second, every two minutes all evening):
+        // the light settles and the room is learned again before anyone is counted
+        screen = new android.content.BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) {
+            if (cam != null && !phase.equals("settle")) { Log.i(TAG, "sight: the screen " + (Intent.ACTION_SCREEN_OFF.equals(i.getAction()) ? "off" : "on") + ": the light settles, the room is learned again"); settle(); }
+        }};
+        android.content.IntentFilter f = new android.content.IntentFilter(Intent.ACTION_SCREEN_OFF);
+        f.addAction(Intent.ACTION_SCREEN_ON);
+        registerReceiver(screen, f, null, h);
+        h.postDelayed(watch, WATCH);
     }
+
+    android.content.BroadcastReceiver screen;
+
+    // the camera taken from her (another app opened it, 2026-12-31 19:53 on the Tab M10: evicted, and the watch blind all
+    // evening) or its frames stopped for any reason: closed and opened again; while the other app holds it, open() fails
+    // and tries again every REOPEN
+    static final long WATCH = 5000, STILL_FOR = 15000;
+    final Runnable watch = new Runnable() { public void run() {
+        if (self != Sight.this) return;
+        if (cam != null && SystemClock.elapsedRealtime() - frameAt > STILL_FOR) {
+            Log.w(TAG, "sight: no frame for " + STILL_FOR / 1000 + " s: the camera opened again");
+            close(); open();
+        }
+        h.postDelayed(this, WATCH);
+    }};
 
     // onStartCommand: in the foreground as a camera service (its type said, Android 10+), or off. Not restarted by
     // Android after it closed her (START_NOT_STICKY): from behind, Android 14+ lets no service open the camera
@@ -201,6 +226,7 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
     @Override public void onDestroy() {
         self = null;
         if (sm != null) sm.unregisterListener(this);
+        if (screen != null) try { unregisterReceiver(screen); } catch (Exception e) { /* not held */ }
         h.post(new Runnable() { public void run() { close(); }});
         th.quitSafely();
         if (present) { present = near = reach = false; trend = ""; tell(); MainActivity.keepOn(false); } // nobody seen any more: said once
@@ -227,6 +253,12 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
             for (int i = 0; i < Camera.getNumberOfCameras(); i++) { Camera.getCameraInfo(i, ci); if (ci.facing == Camera.CameraInfo.CAMERA_FACING_FRONT) { front = i; break; } }
             if (front < 0) { phase = "no front camera"; return; }
             cam = Camera.open(front);
+            frameAt = SystemClock.elapsedRealtime(); // the watch's clock starts at the opening
+            cam.setErrorCallback(new Camera.ErrorCallback() { public void onError(int err, Camera c) {
+                Log.w(TAG, "sight: the camera lost (" + (err == 2 ? "another app took it" : "error " + err) + "): again in " + REOPEN / 1000 + " s");
+                h.post(new Runnable() { public void run() { close();
+                    h.postDelayed(new Runnable() { public void run() { if (self == Sight.this && cam == null) open(); }}, REOPEN); }});
+            }});
             Camera.Parameters p = cam.getParameters();
             Camera.Size best = null;
             for (Camera.Size s : p.getSupportedPreviewSizes()) if (s.width >= 160 && s.height >= 120 && (best == null || s.width * s.height < best.width * best.height)) best = s;
