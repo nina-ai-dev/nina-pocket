@@ -624,13 +624,21 @@ public class MainActivity extends Activity implements Speaker, Device {
      *  no touch on Android 10, it keeps the screen as it is, so it dimmed at the timeout and lit for a second at each ping).
      *  Her window's flag, only while someone is here; gone, the device's timeout runs from Sight's last ping. */
     static void keepOn(final boolean on) {
+        seen = on;
         final MainActivity a = self;
         if (a == null) return;
         a.runOnUiThread(new Runnable() { public void run() {
-            if (on) a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-            else a.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-            Log.i(TAG, "sight: her screen " + (on ? "kept on: someone is here" : "to the device's timeout: nobody seen"));
+            a.holdScreen();
+            Log.i(TAG, "sight: her screen " + (on ? "kept on: someone is here" : a.herAwake ? "kept on while she is awake (nobody seen)" : "to the device's timeout: nobody seen"));
         }});
+    }
+    static volatile boolean seen; // Sight sees someone
+
+    /** holdScreen: her window's flag while someone is seen or she is awake in a talk (2027-01-01, the Tab M10: the
+     *  screen dimmed in the middle of a talk, the person sitting still no longer seen by the camera). UI thread. */
+    void holdScreen() {
+        if (seen || herAwake) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
     volatile Object micToken;          // the running mic thread's; another, or none: that thread ends
     volatile boolean plainMic, herAwake;
@@ -811,6 +819,7 @@ public class MainActivity extends Activity implements Speaker, Device {
         if (a == null) return;
         a.runOnUiThread(new Runnable() { public void run() {
             a.herAwake = now;
+            a.holdScreen(); // her screen on through a talk
             if (!now) a.giveWay(false); // asleep: the other app's sound is its own again (hush took it)
             a.startMic();
         }});
