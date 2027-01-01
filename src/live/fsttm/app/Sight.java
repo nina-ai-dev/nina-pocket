@@ -173,15 +173,14 @@ public class Sight extends Service implements Camera.PreviewCallback, SensorEven
         Sensor a = sm == null ? null : sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
         if (a != null) sm.registerListener(this, a, SensorManager.SENSOR_DELAY_GAME, h);
         h.post(new Runnable() { public void run() { open(); }});
-        // the screen going off or on is light in the room, not someone (the Tab M10, 2026-12-31: her own screen's glow
-        // gone at the timeout, the picture changed, she lit it again within half a second, every two minutes all evening):
-        // the light settles and the room is learned again before anyone is counted
+        // the screen going off is light in the room, not someone (the Tab M10, 2026-12-31: her own screen's glow gone at
+        // the timeout, the picture changed, she lit it again within half a second, every two minutes all evening): the
+        // light settles and the room is learned again before anyone is counted. Not when it goes on: someone is there
+        // then (seen, or a touch), and learned again they became the room (2027-01-01: "nobody seen" for 50 s in front)
         screen = new android.content.BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) {
-            if (cam != null && !phase.equals("settle")) { Log.i(TAG, "sight: the screen " + (Intent.ACTION_SCREEN_OFF.equals(i.getAction()) ? "off" : "on") + ": the light settles, the room is learned again"); settle(); }
+            if (cam != null && !phase.equals("settle")) { Log.i(TAG, "sight: the screen off: the light settles, the room is learned again"); settle(); }
         }};
-        android.content.IntentFilter f = new android.content.IntentFilter(Intent.ACTION_SCREEN_OFF);
-        f.addAction(Intent.ACTION_SCREEN_ON);
-        registerReceiver(screen, f, null, h);
+        registerReceiver(screen, new android.content.IntentFilter(Intent.ACTION_SCREEN_OFF), null, h);
         h.postDelayed(watch, WATCH);
     }
 
